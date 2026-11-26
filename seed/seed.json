@@ -185,6 +185,149 @@
             }
           ]
         }
+      },
+      {
+        "id": "pagination-01",
+        "slug": "pagination-01",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証01",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-02",
+        "slug": "pagination-02",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証02",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-03",
+        "slug": "pagination-03",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証03",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-04",
+        "slug": "pagination-04",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証04",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-05",
+        "slug": "pagination-05",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証05",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-06",
+        "slug": "pagination-06",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証06",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-07",
+        "slug": "pagination-07",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証07",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-08",
+        "slug": "pagination-08",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証08",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-09",
+        "slug": "pagination-09",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証09",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-10",
+        "slug": "pagination-10",
+        "status": "published",
+        "data": {
+          "title": "ページ送り検証10",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
+      },
+      {
+        "id": "pagination-draft",
+        "slug": "pagination-draft",
+        "status": "draft",
+        "data": {
+          "title": "DRAFT_ONLY_SECRET_PAGINATION",
+          "content": []
+        },
+        "taxonomies": {
+          "category": ["tech"],
+          "tag": ["example"]
+        }
       }
     ],
     "pages": [

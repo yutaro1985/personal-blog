@@ -5,13 +5,13 @@ assert.ok(
   "Local HTTP test only",
 );
 const cases = [
-  ["/", 200, "日本語検証記事"],
+  ["/", 200, "記事一覧"],
   ["/posts/日本語/", 200, "日本語の本文"],
   ["/pages/about/", 200, "合成データ"],
-  ["/category/tech/", 200, "日本語検証記事"],
+  ["/category/tech/", 200, "技術"],
   ["/category/cloud/", 200, "子カテゴリーの検証記事"],
   ["/category/missing/", 404, "見つかりません"],
-  ["/tag/example/", 200, "日本語検証記事"],
+  ["/tag/example/", 200, "検証"],
   ["/posts/draft-only/", 404, "見つかりません"],
   ["/posts/missing/", 404, "見つかりません"],
   ["/rss.xml", 200, "<rss"],
@@ -62,3 +62,58 @@ assert.match(
   "child taxonomy has its own heading",
 );
 console.log("PASS canonical/sitemap agreement and taxonomy heading");
+
+const paginationSlugs = Array.from(
+  { length: 10 },
+  (_, i) => `pagination-${String(i + 1).padStart(2, "0")}`,
+);
+for (const [path, expectedSlugs, pageSizes] of [
+  ["/", [...paginationSlugs, "日本語", "child-category"], [10, 2]],
+  ["/category/tech/", [...paginationSlugs, "日本語"], [10, 1]],
+  ["/tag/example/", [...paginationSlugs, "日本語"], [10, 1]],
+  ["/category/cloud/", ["child-category"], [1]],
+]) {
+  let page = new URL(path, origin);
+  const slugs = [];
+  const visited = new Set();
+  for (const size of pageSizes) {
+    assert.ok(page, `${path}: missing next-page link`);
+    assert.equal(page.origin, new URL(origin).origin);
+    assert.equal(page.pathname, path, `${path}: next page lost its taxonomy`);
+    assert.ok(!visited.has(page.href), `${path}: repeated cursor`);
+    visited.add(page.href);
+    const response = await fetch(page, { redirect: "manual" });
+    assert.equal(response.status, 200, page.href);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.ok(response.headers.get("x-robots-tag")?.includes("noindex"));
+    const body = await response.text();
+    assert.ok(!body.includes("DRAFT_ONLY_SECRET"), `${path}: draft leak`);
+    const pageSlugs = [...body.matchAll(/href="\/posts\/([^"/]+)\/"/g)].map(
+      ([, slug]) => decodeURIComponent(slug),
+    );
+    assert.equal(pageSlugs.length, size, `${path}: page size`);
+    if (pageSlugs.includes("日本語"))
+      assert.ok(
+        body.includes("日本語検証記事"),
+        `${path}: missing article title`,
+      );
+    slugs.push(...pageSlugs);
+    const next = [
+      ...body.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>\s*次の記事\s*<\/a>/g),
+    ];
+    assert.ok(next.length <= 1, `${path}: multiple next-page links`);
+    page = next.length ? new URL(next[0][1], page) : null;
+    if (page)
+      assert.ok(page.searchParams.get("cursor"), `${path}: missing cursor`);
+  }
+  assert.equal(page, null, `${path}: unexpected next page after final entry`);
+  assert.equal(new Set(slugs).size, slugs.length, `${path}: duplicate entry`);
+  assert.deepEqual(
+    slugs.sort(),
+    expectedSlugs.sort(),
+    `${path}: missing or unexpected entry`,
+  );
+  console.log(
+    `PASS pagination ${path}: ${pageSizes.join(" + ")}, exact entries, no drafts, terminal page`,
+  );
+}
