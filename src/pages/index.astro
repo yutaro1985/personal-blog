@@ -15,7 +15,7 @@ if (error) throw error;
   description="EmDash による WordPress 移行のローカル検証"
 >
   <h1>記事一覧</h1>
-  {entries.length === 0 && <p>公開済みの記事はありません。</p>}
+  {entries.length === 0 && <p>このページに表示する記事はありません。</p>}
   <ul class="posts">
     {
       entries.map((post) => (

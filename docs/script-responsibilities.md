@@ -1,7 +1,7 @@
 # スクリプトの責務と操作範囲
 
 対象は [Issue #1](https://github.com/yutaro1985/personal-blog/issues/1) のローカル PoC と [Draft PR #2](https://github.com/yutaro1985/personal-blog/pull/2)。  
-承認された実装対象は以下の6ファイルと、対応するテスト・合成 fixture・手順書。  
+承認された実装対象は以下のスクリプトと、対応するテスト・合成 fixture・手順書。  
 実行時もリポジトリのルートを作業ディレクトリにする。
 
 | 対象ファイル・責務                                                                         | 呼び出し元                                                          | 信頼境界・副作用と操作権限                                                                                                                                                                                                                       | エラーと試験                                                                                                                                                                                                                                                                                                  |
@@ -10,6 +10,7 @@
 | `scripts/seed-local.mjs`：公式 CLI による合成データ投入                                    | `npm run seed:local -- --server-stopped`、`tests/seed-cli.test.mjs` | 停止済みで、初期化済み D1 が一つ、users が0件の場合だけ実行。`seed/seed.json` を読み、ローカル DB と `.private/seed-uploads` に書く。実 DB や認証作成の許可にはならない                                                                          | 確認引数・DB数・スキーマ・ユーザー条件を満たさなければ停止し、CLI の失敗を伝える。合成 seed の投入・再実行と HTTP 表示を手動検証。ユーザーが存在する DB の拒否・CLI 未起動・DB 無変更を自動試験                                                                                                               |
 | `scripts/snapshot.mjs`、`scripts/lib/snapshot.mjs`：ローカル状態のコピー・整合性検査・復元 | runbook の `node scripts/snapshot.mjs`、`tests/snapshot*.test.mjs`  | 停止確認引数が必須。backup は未コミット変更のない Git HEAD と lock/Node を記録し、`.wrangler/state` から指定の新規保存先へコピー。restore は保存済み state を新規 `.private/restored-state` にコピーする。現用状態の切替やクラウド操作は行わない | 既存保存先、symlink、空状態、ハッシュ不一致を拒否。CLI は失敗時に終了1。バイト列往復、上書き拒否、改ざん、特殊ファイル名、commit 記録、dirty/HEAD 不在を自動試験                                                                                                                                              |
 | `scripts/smoke.mjs`：公開経路と境界の HTTP 検査                                            | `npm run test:http`                                                 | `POC_URL` は localhost 系 hostname のみ。起動済み PoC へ GET を送る。アカウント作成や記事編集はしない                                                                                                                                            | status、本文、下書き非表示、管理302・匿名API401も含む no-store/noindex、親子分類、canonical/sitemap を assert。合成 seed に対して次ページリンクをたどり、件数・全 slug の一致、重複・下書き混入の防止、分類経路の維持、最終ページでの終了を検査。相違時は非0終了。標準 setup の到達をログイン成功とは扱わない |
+| `tests/pagination-http.mjs`：閲覧途中の記事増減のHTTP検査                                  | `scripts/smoke.mjs` の `--changing-content dev\|build`              | `.private/pagination-*` に実行ごとの空の状態を作り、公式 seed の合成記事だけを投入。専用の localhost サーバーとDBを使い、リクエスト間にSQLで記事・分類参照を変更する。既存の `.wrangler/state`、実データ、認証情報は使わない                     | トップ・カテゴリー・タグそれぞれ8条件で保存済みリンクと再読み込みを照合。順序・全slug・重複・下書き・応答ヘッダー・終了を検査する。起動・seed・assert失敗は非0終了。正常終了・失敗・SIGINT/SIGTERMでは専用サーバーを止め、一時状態を削除する。管理操作の検証は対象外                                          |
 
 検証用データだけを `seed/` と `tests/fixtures/` に保存する。  
 実 WXR、DB、バックアップ、report、ログは Git に含めない。  

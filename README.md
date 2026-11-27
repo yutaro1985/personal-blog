@@ -66,6 +66,20 @@ WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=.private/logs mise exec -- npx wra
 POC_URL=http://127.0.0.1:4322 mise exec -- npm run test:http
 ```
 
+閲覧途中の記事追加・削除の試験は、通常のサーバーを停止した状態で順に実行します。
+
+```sh
+mise exec -- npm run test:http -- --changing-content dev
+mise run validate
+mise exec -- npm run test:http -- --changing-content build
+```
+
+各試験が専用の localhost サーバーと空の一時DBを作り、公式 seed で合成データを投入します。  
+1ページ目の取得後、サーバーを起動したまま一時DBを変更し、保存した次ページリンクをたどります。  
+新着・過去日時・同時刻の記事追加と、表示済み・未表示・カーソル位置の記事削除、残り全件の削除を検査します。  
+終了時は専用サーバーを停止し、一時状態を削除します。既存の `.wrangler/state` は使いません。  
+DB変更で公開側の動作を再現する試験であり、管理画面の編集・認証操作は検証しません。
+
 ## WXR の読み取り専用棚卸し
 
 ```sh

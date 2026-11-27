@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+if (process.argv[2] === "--changing-content") {
+  await import("../tests/pagination-http.mjs");
+  process.exit(0);
+}
 const origin = process.env.POC_URL || "http://127.0.0.1:4321";
 assert.ok(
   ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname),
