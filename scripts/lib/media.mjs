@@ -119,7 +119,12 @@ export function imageIndex(
     if (!url) throw new Error("invalid image mapping");
     register(url, { root: external, path: checkedPath(path) });
   }
-  const omitted = new Set(exclude.map((x) => key(new URL(x))));
+  const omitted = new Set();
+  for (const raw of exclude) {
+    const url = web(raw);
+    if (!url) throw new Error("invalid image exclusion");
+    omitted.add(key(url));
+  }
   async function image(raw, base, link = false) {
     if (fixParen === true && /^\(https:\/\//.test(raw)) {
       raw = raw.slice(1);

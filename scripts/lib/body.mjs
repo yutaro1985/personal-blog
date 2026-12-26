@@ -35,12 +35,13 @@ export async function body(html, { link, image, warn }) {
   });
   let current = block();
   function flush(next = block()) {
-    if (current.children.some((c) => c._type === "@list" || c.text.trim()))
+    if (current.listItem && !current.children.length) span("");
+    if (current.listItem || current.children.some((c) => c.text.trim()))
       out.push(current);
     current = next;
   }
   function span(value, { href, marks = [] } = {}) {
-    if (!value) return;
+    if (value == null) return;
     if (href) {
       const id = key();
       current.markDefs.push({ _key: id, _type: "link", href });

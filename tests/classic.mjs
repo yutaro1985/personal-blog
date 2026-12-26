@@ -113,6 +113,8 @@ export const revised = sample
     `
 <ol><li><p>手順甲</p><ul><li><p>補足甲</p></li><li><p>補足乙</p></li></ul></li><li><p>手順乙</p></li></ol>
 <ul><li><p>親</p><ol><li>子</li></ol><p>続き</p></li><li>兄弟</li><li><p>項目甲</p></li><li><p>項目乙</p></li></ul>
+<ol><li>A</li><li></li><li>B</li></ol>
+<ul><li>先頭</li><li><ol><li><ul><li>孫</li></ul></li><li>次の子</li></ol></li><li>末尾</li></ul>
 <ol><li>前置き<p>手順丙</p></li></ol>
 <img src="/uploads/probe.png" alt="">
 <figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>

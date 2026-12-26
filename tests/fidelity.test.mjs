@@ -341,9 +341,30 @@ test("paragraph lists retain nesting and use one marker per item", async () => {
       ["bullet", 1, "兄弟"],
       ["bullet", 1, "項目甲"],
       ["bullet", 1, "項目乙"],
+      ["number", 1, "A"],
+      ["number", 1, ""],
+      ["number", 1, "B"],
+      ["bullet", 1, "先頭"],
+      ["bullet", 1, ""],
+      ["number", 2, ""],
+      ["bullet", 3, "孫"],
+      ["number", 2, "次の子"],
+      ["bullet", 1, "末尾"],
       ["number", 1, "前置き\n手順丙"],
     ],
   );
+});
+test("exclude requires absolute HTTP(S) URLs without credentials", async () => {
+  for (const raw of [
+    "/relative",
+    "ftp://cdn.invalid/file",
+    "https://user@cdn.invalid/file",
+    "https://:pass@cdn.invalid/file",
+  ])
+    await assert.rejects(
+      convert(xml, { ...options, exclude: [raw] }),
+      /invalid image exclusion/,
+    );
 });
 test("exclude matches mapped images across fragment and escape case changes", async () => {
   const { entries, warnings } = await convert(revised, {
@@ -356,13 +377,24 @@ test("exclude matches mapped images across fragment and escape case changes", as
   assert.equal(blocks.filter((b) => b._type === "image").length, 2);
   assert.ok(blocks.some((b) => b.children?.[0].text === "除外した図の説明"));
 });
-test("warnings omit query secrets without changing links", async () => {
+test("warnings omit queries and fragments without changing links", async () => {
   const input = revised.replace(
     "ブロック",
-    '<a href="/missing?sig=hidden">別</a>',
+    '<a href="/missing?sig=hidden">別</a><a href="/other#fragment">他</a>',
   );
   const { entries, warnings } = await convert(input, revisedOptions);
-  assert.doesNotMatch(JSON.stringify(warnings), /hidden/);
+  assert.deepEqual(
+    warnings
+      .filter((w) => w.url && w.id === "41")
+      .map(({ reason, url }) => [reason, url]),
+    [
+      ["unknown-link", "https://fixture.invalid/missing"],
+      ["unknown-link", "https://fixture.invalid/other"],
+      ["excluded-image", "https://cdn.invalid/drop%2f.png"],
+      ["unmapped-image", "https://cdn.invalid/unknown.png"],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(warnings), /hidden|#fragment/);
   assert.match(JSON.stringify(entries[0].data.content), /missing\?sig=hidden/);
 });
 test("decorative alt and omitted image captions survive conversion", async () => {
