@@ -118,7 +118,10 @@ export const revised = sample
 <ol><li>前置き<p>手順丙</p></li>
 <li>引用前<img width="1" src="/pixel"><blockquote><p>発言</p><p>出典</p></blockquote>引用後</li>
 <li>表前<table><tr><th>見本</th><td><a href="https://example.invalid/cell">資料</a><img src="https://cdn.invalid/no.png" alt="図版">補足</td></tr></table>表後</li>
-<li>除外前<img src="https://cdn.invalid/drop%2f.png?sig=hidden" alt="代替">除外後</li><li>画像前<img src="/uploads/probe.png" alt="挿絵">画像後</li><li>最終手順</li></ol>
+<li>除外前<img src="https://cdn.invalid/drop%2f.png?sig=hidden" alt="代替">除外後</li><li>画像前<figure><img src="/uploads/probe.png" alt="挿絵"><figcaption>図の説明</figcaption></figure>画像後</li>
+<li>前<blockquote><ul><li>子</li></ul></blockquote>後</li><li>次</li>
+<li>表頭<table><tr><td><div><ul><li>内側</li></ul></div></td></tr></table>表末</li>
+<li>始<img width="1" src="/pixel"><img height="1" alt="" src="/pixel"><img height="1px" alt="補足文" src="/pixel">終</li><li>最終手順</li></ol>
 <img src="/uploads/probe.png" alt="">
 <figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>
 <figure><img src="https://cdn.invalid/unknown.png?sig=hidden"><figcaption>未対応の図の説明</figcaption></figure>`,

@@ -132,9 +132,11 @@ export async function body(html, { link, image, warn }) {
       return;
     }
     if (tag === "img") {
-      if (["width", "height"].some((k) => /^0*1(?:px)?$/.test(attr(n, k))))
-        return warn("pixel");
       const alt = attr(n, "alt");
+      if (["width", "height"].some((k) => /^0*1(?:px)?$/.test(attr(n, k)))) {
+        if (alt?.trim()) span(alt, ctx);
+        return warn("pixel");
+      }
       const asset = await image(attr(n, "src"));
       if (!current.listItem) flush();
       if (asset)
@@ -157,9 +159,31 @@ export async function body(html, { link, image, warn }) {
         return span(attr(n, "title") || href, { href });
       return visit({ ...ctx, href });
     }
+    if (tag === "figure") {
+      const caption = children(n).find((c) => c.tagName === "figcaption");
+      if (
+        caption &&
+        children(n).some((c) => c.tagName === "img") &&
+        !caption.childNodes.some((c) => c.tagName)
+      ) {
+        const target = current.listItem ? current.children : out;
+        const start = target.length;
+        for (const child of children(n))
+          if (child !== caption)
+            await walk(child, { ...ctx, caption: text(caption) });
+        if (!target.slice(start).some((b) => b._type === "image")) {
+          if (!current.listItem) flush();
+          span(text(caption));
+          if (!current.listItem) flush();
+        }
+        return;
+      }
+    }
     if (
       current.listItem &&
-      /^(p|table|tr|th|td|blockquote|figure|div)$/.test(tag)
+      /^(p|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
+        tag,
+      )
     ) {
       if (tag === "table") warn("linearized-table");
       const separate = () => {
@@ -176,25 +200,6 @@ export async function body(html, { link, image, warn }) {
       await visit();
       if (tag !== "p") separate();
       return;
-    }
-    if (tag === "figure") {
-      const caption = children(n).find((c) => c.tagName === "figcaption");
-      if (
-        caption &&
-        children(n).some((c) => c.tagName === "img") &&
-        !caption.childNodes.some((c) => c.tagName)
-      ) {
-        const start = out.length;
-        for (const child of children(n))
-          if (child !== caption)
-            await walk(child, { ...ctx, caption: text(caption) });
-        if (!out.slice(start).some((b) => b._type === "image")) {
-          flush();
-          span(text(caption));
-          flush();
-        }
-        return;
-      }
     }
     if (tag === "table") {
       flush();
@@ -243,11 +248,12 @@ export async function body(html, { link, image, warn }) {
     if (tag === "ul" || tag === "ol") {
       const listItem = tag === "ol" ? "number" : "bullet";
       const level = (ctx.level ?? 0) + 1;
-      // Flat list blocks can only append a sublist at the end of its parent.
+      // Only a direct trailing sublist can close its parent item.
       const siblings = children(n.parentNode);
       const inline =
         current.listItem &&
         (ctx.inline ||
+          n.parentNode.tagName !== "li" ||
           siblings
             .slice(siblings.indexOf(n) + 1)
             .some((c) => c.tagName || c.value?.trim()));

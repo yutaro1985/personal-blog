@@ -355,8 +355,27 @@ test("paragraph lists retain nesting and use one marker per item", async () => {
       ["number", 1, "表前\n見本\n資料図版補足\n表後"],
       ["number", 1, "除外前代替除外後"],
       ["number", 1, "画像前画像後"],
+      ["number", 1, "前\n後"],
+      ["number", 1, "次"],
+      ["number", 1, "表頭\n表末"],
+      ["number", 1, "始補足文終"],
       ["number", 1, "最終手順"],
     ],
+  );
+});
+test("list figures carry their caption once and pixels keep only nonempty alt", async () => {
+  const { entries } = await convert(revised, revisedOptions);
+  const items = entries[0].data.content.filter((b) => b.listItem);
+  const figure = items.find((b) => b.children[0].text === "画像前");
+  assert.equal(
+    figure.children.find((c) => c._type === "image").caption,
+    "図の説明",
+  );
+  assert.equal(JSON.stringify(figure).split("図の説明").length, 2);
+  const pixels = items.find((b) => b.children[0].text === "始");
+  assert.deepEqual(
+    pixels.children.map((c) => c.text),
+    ["始", "補足文", "終"],
   );
 });
 test("exclude requires absolute HTTP(S) URLs without credentials", async () => {
