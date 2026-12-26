@@ -84,7 +84,8 @@ export const sample = xml.replace(
   `<p><div class="section">${headings.map((tag) => `<${tag}>章<a href="/pages/wxr-guide">次</a></${tag}><p>文`).join("")}</div></p>
 <pre><span>  a &lt; b</span>
     <a href="https://example.invalid/source">ref</a></pre>
-<iframe title="資料" src="https://example.invalid/card"></iframe>
+<iframe title="資料" src="https://example.invalid/card"><a href="https://news.invalid/story?a=1&amp;b=2" onclick="evil()">資料</a></iframe>
+<iframe src="https://example.invalid/panel">案内文<a href="/pages/wxr-guide#note">詳細</a><script>evil()</script><img src="https://tracking.invalid/pixel.gif"><a href="javascript:evil()">危険</a></iframe>
 <noscript><table><tr><td><a href="https://shop.invalid/?a=1&amp;b=2">商品</a></td></tr></table></noscript>
 <script>evil()</script><a onclick="evil()" href="javascript:evil()">危険</a>
 <!-- wp:paragraph --><p>ブロック</p><!-- /wp:paragraph --><ul><li>項目</li></ul><h2>測定結果</h2>`,

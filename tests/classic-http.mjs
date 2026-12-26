@@ -85,6 +85,10 @@ export async function verifyClassic(origin, db) {
     "測定結果",
     'href="https://example.invalid/source"',
     'href="https://example.invalid/card"',
+    'href="https://example.invalid/panel"',
+    'href="https://news.invalid/story?a=1&amp;b=2"',
+    'href="/pages/wxr-guide#note"',
+    "案内文",
     'href="https://shop.invalid/?a=1&amp;b=2"',
     "商品",
     "  a &lt; b\n    ref",
@@ -109,7 +113,7 @@ export async function verifyClassic(origin, db) {
     assert.match(html, new RegExp("<" + tag + "[^>]*>章"));
   assert.doesNotMatch(
     html,
-    /fixture\.invalid|evil\(\)|<iframe|javascript:evil/,
+    /fixture\.invalid|tracking\.invalid|evil\(\)|<iframe|javascript:evil/,
   );
   const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)];
   assert.equal(images.length, 2);

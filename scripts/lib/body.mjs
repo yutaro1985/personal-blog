@@ -59,11 +59,55 @@ export async function body(html, { link, image, warn }) {
     if (n.attrs.some((a) => /^on/i.test(a.name))) warn("discarded-event");
     if (tag === "br") return span("\n", ctx);
     if (tag === "iframe") {
-      const url = attr(n, "src");
-      const href = await link(url);
-      flush();
-      span(attr(n, "title") || href || "iframe", { href });
-      flush();
+      const seen = new Set();
+      function emit(label, href) {
+        const value = label.trim() || href;
+        if (!value) return;
+        const pair = JSON.stringify([value, href]);
+        if (href && seen.has(pair)) return;
+        if (href) seen.add(pair);
+        flush();
+        span(value, { href });
+        flush();
+      }
+      const src = await link(attr(n, "src"));
+      emit(attr(n, "title") || src || "iframe", src);
+      // parse5 treats iframe contents as raw text. Read the fallback once, never as another embed.
+      const fallback = parseFragment(
+        children(n)
+          .map((c) => c.value)
+          .join(""),
+      );
+      const parts = [{ label: "" }];
+      const stack = [{ node: fallback }];
+      while (stack.length) {
+        const { node, anchor } = stack.pop();
+        if (
+          /^(iframe|script|style|template|svg|math|object|embed|audio|video|img|noscript)$/.test(
+            node.tagName,
+          )
+        )
+          continue;
+        if (node.nodeName === "#text" || node.tagName === "br") {
+          (anchor ?? parts.at(-1)).label += node.value ?? "\n";
+          continue;
+        }
+        let target = anchor;
+        if (node.tagName === "a") {
+          target = { label: "", node };
+          parts.push(target, { label: "" });
+        }
+        for (let i = children(node).length - 1; i >= 0; i--)
+          stack.push({ node: children(node)[i], anchor: target });
+      }
+      for (const { node, label } of parts) {
+        if (node)
+          emit(
+            label.trim() || attr(node, "title") || "",
+            await link(attr(node, "href")),
+          );
+        else emit(label);
+      }
       return warn("iframe-as-link");
     }
     if (tag === "pre") {

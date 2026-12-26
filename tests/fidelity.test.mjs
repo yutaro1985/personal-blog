@@ -33,6 +33,9 @@ test("Classic sections, linked pre and inert cards preserve reading order and sa
   for (const s of [
     "https://example.invalid/source",
     "https://example.invalid/card",
+    "https://news.invalid/story?a=1&b=2",
+    "案内文",
+    "/pages/wxr-guide#note",
     "資料",
     "商品",
     "https://shop.invalid/?a=1&b=2",
@@ -41,7 +44,28 @@ test("Classic sections, linked pre and inert cards preserve reading order and sa
     "table",
   ])
     assert.ok(data.includes(s), s);
-  assert.doesNotMatch(data, /evil|javascript:|<iframe/);
+  assert.doesNotMatch(data, /evil|javascript:|<iframe|tracking\.invalid/);
+});
+
+test("deduplicate iframe links locally without following nested frames", async () => {
+  const url = "https://example.invalid/card";
+  const anchor = `<a href="${url}"><strong>資料</strong></a>`;
+  const input = xml.replace(
+    "<h2>",
+    `<iframe src="${url}" title="資料">${anchor}<a href="${url}">別名</a><iframe src="https://nested.invalid/"></iframe><p>${anchor}</p><h2>`,
+  );
+  const { entries } = await convert(input, options);
+  const blocks = entries[0].data.content;
+  const labels = blocks.flatMap(
+    (b) =>
+      b.children
+        ?.filter((c) =>
+          b.markDefs.some((m) => m.href === url && c.marks.includes(m._key)),
+        )
+        .map((c) => c.text) ?? [],
+  );
+  assert.deepEqual(labels, ["資料", "別名", "資料"]);
+  assert.doesNotMatch(JSON.stringify(blocks), /nested\.invalid/);
 });
 
 function temporary(t) {

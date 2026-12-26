@@ -108,6 +108,7 @@ node scripts/rehearse.mjs .private/input.json local-http build
 `media` には原本の絶対パス、SHA-256、配信先、alt、caption が入る。
 `terms`、`redirects`、`warnings`、`excluded`、`counts` で分類、転送、警告、除外理由、件数を照合する。
 終了 0 でも警告は残り得る。
+iframe は埋め込み先と代替文中のリンク先が異なる場合があるため、両方の宛先・ラベルと説明を確認する。
 未知の内部リンク、外部カードの代替リンク、表を文章にした箇所、未対応の SEO 値、画像の除外を原文と照合する。
 本文や非公開パスを含むため、設定と結果をコミットしたり外部に貼ったりしない。
 
