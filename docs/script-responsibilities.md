@@ -12,6 +12,13 @@
 | `scripts/smoke.mjs`：公開経路と境界の HTTP 検査                                            | `npm run test:http`                                                 | `POC_URL` は localhost 系 hostname のみ。起動済み PoC へ GET を送る。アカウント作成や記事編集はしない                                                                                                                                            | status、本文、下書き非表示、管理302・匿名API401も含む no-store/noindex、親子分類、canonical/sitemap を assert。合成 seed に対して次ページリンクをたどり、件数・全 slug の一致、重複・下書き混入の防止、分類経路の維持、最終ページでの終了を検査。相違時は非0終了。標準 setup の到達をログイン成功とは扱わない |
 | `tests/pagination-http.mjs`：閲覧途中の記事増減のHTTP検査                                  | `scripts/smoke.mjs` の `--changing-content dev\|build`              | `.private/pagination-*` に実行ごとの空の状態を作り、公式 seed の合成記事だけを投入。専用の localhost サーバーとDBを使い、リクエスト間にSQLで記事・分類参照を変更する。既存の `.wrangler/state`、実データ、認証情報は使わない                     | トップ・カテゴリー・タグそれぞれ8条件で保存済みリンクと再読み込みを照合。順序・全slug・重複・下書き・応答ヘッダー・終了を検査する。起動・seed・assert失敗は非0終了。正常終了・失敗・SIGINT/SIGTERMでは専用サーバーを止め、一時状態を削除する。管理操作の検証は対象外                                          |
 
+### Issue #1 の合成 WXR 検証で追加した処理
+
+- `scripts/lib/inventory.mjs` は更新日時を読み、抜粋、画像 alt、指定した SEO 値をハッシュ化する。重複する対象値を拒否し、未知のメタ値を report に出さない。呼び出し元と出力先は上表と同じ。
+- `tests/classic.mjs` は `tests/classic.test.mjs` と `tests/classic-http.mjs` から呼ぶ。合成 `classic.xml` を標準変換し、公開対象と個別対応の漏れ・重複・転送チェーン・ループを検査する。外部取得は行わない。
+- `scripts/smoke.mjs` は管理302の Location を照合し、同じサーバーの setup と sitemap を直接取得する。転送を自動追跡しない。
+- `tests/pagination-http.mjs` はページ送り試験後にサーバーを止め、`tests/classic-http.mjs` で一時 seed を再投入し、Wrangler の `--local --persist-to` で `probe.png` を専用 R2 に置く。SQL の書き込み先は同じ試験で作った D1 だけ。停止中に snapshot ライブラリで一時状態を複製し、空の復元先から再起動する。復元後の HTTP と画像バイト列、公開切替を検査する。CLI 失敗・ハッシュ不一致・表示の相違は非0終了とし、上表と同じ終了処理を行う。
+
 検証用データだけを `seed/` と `tests/fixtures/` に保存する。  
 実 WXR、DB、バックアップ、report、ログは Git に含めない。  
 snapshot の停止確認引数は利用者の申告であり、書き込みプロセスの自動検出ではない。

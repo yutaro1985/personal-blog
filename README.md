@@ -66,7 +66,7 @@ WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=.private/logs mise exec -- npx wra
 POC_URL=http://127.0.0.1:4322 mise exec -- npm run test:http
 ```
 
-閲覧途中の記事追加・削除の試験は、通常のサーバーを停止した状態で順に実行します。
+閲覧途中の記事追加・削除と合成 WXR の復元試験は、通常のサーバーを停止した状態で順に実行します。
 
 ```sh
 mise exec -- npm run test:http -- --changing-content dev
@@ -79,6 +79,10 @@ mise exec -- npm run test:http -- --changing-content build
 新着・過去日時・同時刻の記事追加と、表示済み・未表示・カーソル位置の記事削除、残り全件の削除を検査します。  
 終了時は専用サーバーを停止し、一時状態を削除します。既存の `.wrangler/state` は使いません。  
 DB変更で公開側の動作を再現する試験であり、管理画面の編集・認証操作は検証しません。
+
+同じ試験の後半で、EmDash の `wxrSource` が変換した日本語 HTML を一時 seed に入れます。
+再投入後に D1 と R2 を復元し、本文と画像、個別301、公開状態による表示の違いを確認します。
+合成データ専用の補正と実サイトに適用できない条件は [runbook](docs/migration-runbook.md) を参照してください。
 
 ## WXR の読み取り専用棚卸し
 

@@ -38,6 +38,20 @@ WXR の private/future/pending を単純に published に変換しない。
 
 今回の `/posts/{slug}/` は検証経路。実 URL が確定してからルートと SEO/canonical/sitemap の表現を揃える。スラッシュ強制を Astro 全体に設定すると EmDash の POST API の経路まで変わるため、公開ルートだけを対象に検証する。
 
+### 合成 WXR で手順を確かめる
+
+1. [README の検査手順](../README.md#検査) に従い、`--changing-content dev`、`mise run validate`、`--changing-content build` を順に実行する。
+2. 両方の HTTP 試験で最後の `PASS classic WXR` と終了コード 0 を確認する。
+3. 失敗時は `tests/fixtures/classic.xml` の投稿 ID と `tests/classic.mjs` の対応表、`tests/classic-http.mjs` の補正を照合する。
+
+この試験は指定の合成 XML と PNG だけを使う。
+実データを fixture に置き換えたり、この試験用 SQL を既存の DB に適用したりしない。
+
+棚卸しでは更新日時の現地時刻と GMT を別々に残す。
+抜粋（添付ではキャプション）、`_wp_attachment_image_alt`、Yoast の `_yoast_wpseo_title` と `_yoast_wpseo_metadesc` は、XML から読み取った文字列の SHA-256 で照合する。
+空文字にもハッシュがあり、項目の欠落とは区別できる。
+ハッシュだけでは元の文字列を復元できないため、原本を非公開で保全する。
+
 ## 3. ローカル復旧演習
 
 サーバーと Wrangler をすべて停止する。snapshot 中に書き込みがあるコピーは受け入れない。次の操作はローカル合成状態専用。
