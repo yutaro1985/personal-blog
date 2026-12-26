@@ -1,8 +1,14 @@
 import sax from "sax";
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 
 const WP = "http://wordpress.org/export/1.2/";
 const CONTENT = "http://purl.org/rss/1.0/modules/content/";
+const EXCERPT = "http://wordpress.org/export/1.2/excerpt/|encoded";
+const metadata = new Map([
+  ["_wp_attachment_image_alt", "altSha256"],
+  ["_yoast_wpseo_title", "seoTitleSha256"],
+  ["_yoast_wpseo_metadesc", "seoDescriptionSha256"],
+]);
 const fields = {
   title: "title",
   link: "url",
@@ -13,8 +19,15 @@ const fields = {
   [`${WP}|post_password`]: "passwordProtected",
   [`${WP}|post_date`]: "dateLocal",
   [`${WP}|post_date_gmt`]: "dateGmt",
+  [`${WP}|post_modified`]: "modifiedLocal",
+  [`${WP}|post_modified_gmt`]: "modifiedGmt",
   [`${WP}|attachment_url`]: "attachmentUrl",
 };
+
+function fingerprint(item, field, value) {
+  if (Object.hasOwn(item, field)) throw new Error("Duplicate WXR field");
+  item[field] = hash("sha256", value);
+}
 
 /** Offline inventory only. Never renders HTML, fetches URLs, or changes publication state. */
 export function inventory(xml) {
@@ -57,7 +70,22 @@ export function inventory(xml) {
       wxrVersion = node.text.trim();
     }
     if (!current) return;
+    const parent = stack.at(-1);
+    if (parent?.key === `${WP}|postmeta` && stack.at(-2)?.key === "item") {
+      if (node.key === `${WP}|meta_key` || node.key === `${WP}|meta_value`) {
+        if (Object.hasOwn(parent, node.key))
+          throw new Error("Duplicate WXR metadata field");
+        parent[node.key] = node.text;
+      }
+    }
     if (stack.at(-1)?.key === "item") {
+      if (node.key === EXCERPT)
+        fingerprint(current, "excerptSha256", node.text);
+      if (node.key === `${WP}|postmeta`) {
+        const field = metadata.get(node[`${WP}|meta_key`]);
+        if (field && node[`${WP}|meta_value`] !== undefined)
+          fingerprint(current, field, node[`${WP}|meta_value`]);
+      }
       if (Object.hasOwn(fields, node.key)) {
         const field = fields[node.key];
         if (Object.hasOwn(current, field))
@@ -74,10 +102,8 @@ export function inventory(xml) {
           label: node.text,
         });
       if (node.key === `${CONTENT}|encoded`) {
-        if (Object.hasOwn(current, "contentSha256"))
-          throw new Error("Duplicate WXR field");
         const html = node.text;
-        current.contentSha256 = createHash("sha256").update(html).digest("hex");
+        fingerprint(current, "contentSha256", html);
         current.contentBytes = Buffer.byteLength(html);
         const patterns = {
           gutenberg: /<!--\s*wp:/i,
@@ -149,7 +175,7 @@ export function inventory(xml) {
   }
   return {
     version: 1,
-    sourceSha256: createHash("sha256").update(xml).digest("hex"),
+    sourceSha256: hash("sha256", xml),
     total: items.length,
     byStatus: Object.fromEntries(byStatus),
     byType: Object.fromEntries(byType),
