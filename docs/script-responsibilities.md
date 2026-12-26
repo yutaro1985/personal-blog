@@ -15,7 +15,7 @@
 ### Issue #1 の合成 WXR 検証で追加した処理
 
 - `scripts/lib/inventory.mjs` は更新日時を読み、抜粋、画像 alt、指定した SEO 値をハッシュ化する。重複する対象値を拒否し、未知のメタ値を report に出さない。呼び出し元と出力先は上表と同じ。
-- `tests/classic.mjs` は `tests/classic.test.mjs` と `tests/classic-http.mjs` から呼ぶ。合成 `classic.xml` を標準変換し、公開対象と個別対応の漏れ・重複・転送チェーン・ループを検査する。外部取得は行わない。
+- `tests/classic.mjs` は `tests/classic.test.mjs` と `tests/classic-http.mjs` から呼ぶ。合成 `classic.xml` を標準変換し、棚卸しと sourceId を照合して保護対象を除外する。旧 URL のホスト・クエリ、既存 seed との衝突、対応の漏れ・重複・転送チェーン・ループを検査する。復元後の固定ページは固有の見出しと本文まで照合する。外部取得は行わない。
 - `scripts/smoke.mjs` は管理302の Location を照合し、同じサーバーの setup と sitemap を直接取得する。転送を自動追跡しない。
 - `tests/pagination-http.mjs` はページ送り試験後にサーバーを止め、`tests/classic-http.mjs` で一時 seed を再投入し、Wrangler の `--local --persist-to` で `probe.png` を専用 R2 に置く。SQL の書き込み先は同じ試験で作った D1 だけ。停止中に snapshot ライブラリで一時状態を複製し、空の復元先から再起動する。復元後の HTTP と画像バイト列、公開切替を検査する。CLI 失敗・ハッシュ不一致・表示の相違は非0終了とし、上表と同じ終了処理を行う。
 

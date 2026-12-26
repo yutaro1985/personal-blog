@@ -2,28 +2,55 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { wxrSource } from "emdash";
 import { inventory } from "../scripts/lib/inventory.mjs";
+import seed from "../seed/seed.json" with { type: "json" };
 
 const xml = readFileSync("tests/fixtures/classic.xml", "utf8");
 export const source = inventory(xml);
-export function classicPosts(includeDrafts) {
-  return Array.fromAsync(
+export async function classicPosts(includeDrafts, input = xml) {
+  const items = inventory(input).items;
+  const converted = await Array.fromAsync(
     wxrSource.fetchContent(
-      { type: "file", file: new File([xml], "classic.xml") },
+      { type: "file", file: new File([input], "classic.xml") },
       { postTypes: ["post", "page"], includeDrafts },
     ),
   );
+  return converted.filter((post) => {
+    const matches = items.filter((x) => x.id === String(post.sourceId));
+    assert.equal(matches.length, 1);
+    const [item] = matches;
+    assert.equal(item.slug, post.slug);
+    assert.equal(item.type, post.postType);
+    assert.equal(item.status, post.status);
+    return !item.passwordProtected;
+  });
 }
 
 export const paths = [
   { id: "41", from: "/旧記録/", to: "/posts/classic" },
-  { id: "43", from: "/pages/about", to: "/pages/about" },
+  { id: "43", from: "/pages/wxr-guide", to: "/pages/wxr-guide" },
 ];
 
-export function checkPaths(rows) {
+const occupied = new Set([
+  "/rss.xml",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/sitemap-posts.xml",
+  "/sitemap-pages.xml",
+  ...Object.entries(seed.content).flatMap(([collection, entries]) =>
+    entries.map((x) => `/${collection}/${x.slug}`),
+  ),
+  ...seed.taxonomies.flatMap((t) => t.terms.map((x) => `/${t.name}/${x.slug}`)),
+]);
+
+export function checkPaths(rows, items = source.items) {
   const expected = new Map(
-    source.items
+    items
       .filter((x) => x.status === "publish" && !x.passwordProtected)
-      .map((x) => [x.id, decodeURI(new URL(x.url).pathname)]),
+      .map((x) => {
+        const url = new URL(x.url);
+        assert.equal(url.href, "https://fixture.invalid" + url.pathname);
+        return [x.id, decodeURI(url.pathname)];
+      }),
   );
   const destinations = new Set();
   // EmDash also looks up the alternate trailing-slash spelling.
@@ -33,10 +60,20 @@ export function checkPaths(rows) {
   for (const { id, from, to } of rows) {
     assert.equal(expected.get(id), from);
     assert.ok(expected.delete(id));
+    for (const path of [from, to])
+      assert.ok(
+        !occupied.has(key(path)) && !path.startsWith("/_emdash/"),
+        "occupied route",
+      );
     assert.match(to, /^\/[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*\/?$/u);
     assert.ok(from === to || !originals.has(key(to)), "redirect chain or loop");
     assert.ok(!destinations.has(key(to)), "duplicate canonical");
     destinations.add(key(to));
   }
   assert.equal(expected.size, 0, "unmapped public URL");
+}
+
+export function checkPage(html) {
+  assert.match(html, /<h1\b[^>]*>移行実験の手引き<\/h1>/);
+  assert.match(html, /<p\b[^>]*>青い図形は横幅80ピクセルです。<\/p>/);
 }

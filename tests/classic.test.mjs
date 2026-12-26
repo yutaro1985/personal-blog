@@ -3,7 +3,70 @@ import assert from "node:assert/strict";
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { inventory } from "../scripts/lib/inventory.mjs";
-import { classicPosts, checkPaths, paths, source } from "./classic.mjs";
+import {
+  classicPosts,
+  checkPaths,
+  paths,
+  source,
+  checkPage,
+} from "./classic.mjs";
+
+test("page 43 rejects an occupied slug or another page body", () => {
+  const [article, page] = paths;
+  const items = source.items.map((x) =>
+    x.id === "43" ? { ...x, url: "https://fixture.invalid/pages/about" } : x,
+  );
+  assert.throws(
+    () =>
+      checkPaths(
+        [article, { ...page, from: "/pages/about", to: "/pages/about" }],
+        items,
+      ),
+    /occupied route/,
+  );
+  assert.throws(
+    () =>
+      checkPage(
+        "<h1>移行実験の手引き</h1><p>合成データのみを使って検証しています。</p>",
+      ),
+    assert.AssertionError,
+  );
+});
+
+test("legacy mappings reject another origin, query or occupied destination", () => {
+  for (const url of [
+    "https://other.invalid/pages/wxr-guide",
+    "https://fixture.invalid/pages/wxr-guide?p=43",
+  ]) {
+    assert.throws(
+      () =>
+        checkPaths(
+          paths,
+          source.items.map((x) => (x.id === "43" ? { ...x, url } : x)),
+        ),
+      assert.AssertionError,
+    );
+  }
+  assert.throws(
+    () => checkPaths([{ ...paths[0], to: "/category/tech/" }, paths[1]]),
+    /occupied route/,
+  );
+});
+
+test("exclude password-protected publish items by source ID before seeding", async () => {
+  const input = readFileSync("tests/fixtures/classic.xml", "utf8").replace(
+    "<wp:post_id>43</wp:post_id>",
+    "<wp:post_id>43</wp:post_id><wp:post_password>synthetic</wp:post_password>",
+  );
+  for (const includeDrafts of [true, false]) {
+    const posts = await classicPosts(includeDrafts, input);
+    assert.deepEqual(
+      posts.filter((x) => x.status === "publish").map((x) => x.sourceId),
+      [41],
+    );
+  }
+  checkPaths([paths[0]], inventory(input).items);
+});
 
 test("inventory fingerprints attachment text and SEO without copying private metadata", () => {
   const [post, attachment] = source.items;

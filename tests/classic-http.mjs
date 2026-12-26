@@ -3,7 +3,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { classicPosts, checkPaths, paths, source } from "./classic.mjs";
+import {
+  classicPosts,
+  checkPaths,
+  paths,
+  source,
+  checkPage,
+} from "./classic.mjs";
 
 const png = readFileSync("tests/fixtures/probe.png");
 const media = "/_emdash/api/media/file/probe.png";
@@ -11,10 +17,21 @@ const [article, page] = paths;
 
 export async function prepareClassic(db, work, state, env, seed) {
   checkPaths(paths);
-  const [post, about, ...hidden] = await classicPosts(true);
-  assert.equal(post.status, "publish");
-  assert.equal(post.slug, "classic");
-  assert.equal(about.slug, "about");
+  const entries = await classicPosts(true);
+  const [post, guide] = paths.map(({ id, to }) => {
+    const entry = entries.find((x) => String(x.sourceId) === id);
+    assert.equal(entry.status, "publish");
+    assert.equal(to, `/${entry.postType}s/${entry.slug}`);
+    return entry;
+  });
+  const hidden = entries.filter((x) => x.status !== "publish");
+  assert.equal(
+    db
+      .prepare("SELECT count(*) AS n FROM ec_pages WHERE slug=?")
+      .get(guide.slug).n,
+    0,
+    "existing page slug",
+  );
   const link = post.content[1].markDefs[0];
   assert.equal(link.href, source.items.find((x) => x.id === page.id).url);
   link.href = page.to;
@@ -50,6 +67,14 @@ export async function prepareClassic(db, work, state, env, seed) {
   ).run(png.length, image.alt, image.caption);
   const fixture = JSON.parse(readFileSync("seed/seed.json", "utf8"));
   fixture.content = {
+    pages: [
+      {
+        id: guide.slug,
+        slug: guide.slug,
+        status: "published",
+        data: { title: guide.title, content: guide.content },
+      },
+    ],
     posts: [
       {
         id: "classic",
@@ -167,11 +192,12 @@ export async function verifyClassic(origin, db) {
       (await text(to)).includes('rel="canonical" href="' + origin + to + '"'),
       to,
     );
+  checkPage(await text(page.to));
   const html = await text(article.to);
   for (const part of [
     "測定結果",
     "再編集済みの記録。",
-    'href="/pages/about"',
+    `href="${page.to}"`,
     "if (a &lt; b) return;",
     "<table",
     "青い図形",
@@ -215,6 +241,10 @@ export async function verifyClassic(origin, db) {
     ]) {
       const body = await text(path);
       assert.equal(body.includes(article.to), visible, path);
+      if (path !== "/sitemap-posts.xml")
+        assert.equal(body.includes("合成の実験記録"), visible, path);
+      if (path === "/" || path === "/rss.xml" || !visible)
+        assert.equal(body.includes("画像と表の記録"), visible, path);
       if (visible && path === "/sitemap-posts.xml")
         assert.ok(body.includes("<lastmod>2026-02-03T01:00:00.000Z</lastmod>"));
     }
