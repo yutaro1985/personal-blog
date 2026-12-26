@@ -136,9 +136,9 @@ export async function body(html, { link, image, warn }) {
         return warn("pixel");
       const alt = attr(n, "alt");
       const asset = await image(attr(n, "src"));
-      flush();
+      if (!current.listItem) flush();
       if (asset)
-        out.push({
+        (current.listItem ? current.children : out).push({
           _type: "image",
           _key: key(),
           asset: { _type: "reference", _ref: asset.id, url: asset.url },
@@ -148,7 +148,7 @@ export async function body(html, { link, image, warn }) {
       if (ctx.href)
         span(alt || asset?.alt || attr(n, "title") || ctx.href, ctx);
       else if (!asset) span(alt);
-      flush();
+      if (!current.listItem) flush();
       return;
     }
     if (tag === "a") {
@@ -156,6 +156,26 @@ export async function body(html, { link, image, warn }) {
       if (!children(n).length && href)
         return span(attr(n, "title") || href, { href });
       return visit({ ...ctx, href });
+    }
+    if (
+      current.listItem &&
+      /^(p|table|tr|th|td|blockquote|figure|div)$/.test(tag)
+    ) {
+      if (tag === "table") warn("linearized-table");
+      const separate = () => {
+        const last = current.children.at(-1);
+        if (
+          last &&
+          last._type !== "@list" &&
+          !last.text?.endsWith("\n") &&
+          current.children.some((c) => c._type === "image" || c.text?.trim())
+        )
+          span("\n");
+      };
+      separate();
+      await visit();
+      if (tag !== "p") separate();
+      return;
     }
     if (tag === "figure") {
       const caption = children(n).find((c) => c.tagName === "figcaption");
@@ -220,14 +240,6 @@ export async function body(html, { link, image, warn }) {
         ...ctx,
         marks: [...(ctx.marks ?? []), decorators.get(tag)],
       });
-    if (tag === "p" && current.listItem) {
-      if (
-        current.children.at(-1)?._type !== "@list" &&
-        current.children.some((c) => c.text?.trim())
-      )
-        span("\n");
-      return visit();
-    }
     if (tag === "ul" || tag === "ol") {
       const listItem = tag === "ol" ? "number" : "bullet";
       const level = (ctx.level ?? 0) + 1;

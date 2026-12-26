@@ -121,6 +121,7 @@ export async function verifyClassic(origin, db) {
   for (const part of [
     "章",
     "測定結果",
+    'href="https://example.invalid/cell"',
     'href="https://example.invalid/source"',
     'href="https://example.invalid/card"',
     'href="https://example.invalid/panel"',
@@ -158,9 +159,10 @@ export async function verifyClassic(origin, db) {
       parseFragment(tag).childNodes[0].attrs.map((a) => [a.name, a.value]),
     ),
   );
-  assert.equal(images.length, 3);
-  assert.equal(images[1].alt, "");
-  assert.equal(images[2].alt, "青い長方形");
+  assert.equal(images.length, 4);
+  assert.equal(images[1].alt, "挿絵");
+  assert.equal(images[2].alt, "");
+  assert.equal(images[3].alt, "青い長方形");
   for (const caption of ["除外した図の説明", "未対応の図の説明"])
     assert.equal(html.split(caption).length, 2);
   assert.doesNotMatch(html, /<(?:ol|li)\b[^>]*\s(?:start|value|reversed)\b/i);
@@ -170,7 +172,7 @@ export async function verifyClassic(origin, db) {
     .replace(/\s/g, "");
   assert.equal(
     lists,
-    "<ol><li>手順甲<ul><li>補足甲</li><li>補足乙</li></ul></li><li>手順乙</li></ol><ul><li>親<ol><li>子</li></ol>続き</li><li>兄弟</li><li>項目甲</li><li>項目乙</li></ul><ol><li>A</li><li></li><li>B</li></ol><ul><li>先頭</li><li><ol><li><ul><li>孫</li></ul></li><li>次の子</li></ol></li><li>末尾</li></ul><ol><li>前置き<br>手順丙</li></ol>",
+    "<ol><li>手順甲<ul><li>補足甲</li><li>補足乙</li></ul></li><li>手順乙</li></ol><ul><li>親<ol><li>子</li></ol>続き</li><li>兄弟</li><li>項目甲</li><li>項目乙</li></ul><ol><li>A</li><li></li><li>B</li></ol><ul><li>先頭</li><li><ol><li><ul><li>孫</li></ul></li><li>次の子</li></ol></li><li>末尾</li></ul><ol><li>前置き<br>手順丙</li><li>引用前<br>発言<br>出典<br>引用後</li><li>表前<br>見本<br><a>資料</a>図版補足<br>表後</li><li>除外前代替除外後</li><li>画像前<figure><img><figcaption>図の説明</figcaption></figure>画像後</li><li>最終手順</li></ol>",
   );
   for (const { src } of images) {
     const r = await get(src);

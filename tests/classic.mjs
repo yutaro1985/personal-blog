@@ -115,7 +115,10 @@ export const revised = sample
 <ul><li><p>親</p><ol><li>子</li></ol><p>続き</p></li><li>兄弟</li><li><p>項目甲</p></li><li><p>項目乙</p></li></ul>
 <ol><li>A</li><li></li><li>B</li></ol>
 <ul><li>先頭</li><li><ol><li><ul><li>孫</li></ul></li><li>次の子</li></ol></li><li>末尾</li></ul>
-<ol><li>前置き<p>手順丙</p></li></ol>
+<ol><li>前置き<p>手順丙</p></li>
+<li>引用前<img width="1" src="/pixel"><blockquote><p>発言</p><p>出典</p></blockquote>引用後</li>
+<li>表前<table><tr><th>見本</th><td><a href="https://example.invalid/cell">資料</a><img src="https://cdn.invalid/no.png" alt="図版">補足</td></tr></table>表後</li>
+<li>除外前<img src="https://cdn.invalid/drop%2f.png?sig=hidden" alt="代替">除外後</li><li>画像前<img src="/uploads/probe.png" alt="挿絵">画像後</li><li>最終手順</li></ol>
 <img src="/uploads/probe.png" alt="">
 <figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>
 <figure><img src="https://cdn.invalid/unknown.png?sig=hidden"><figcaption>未対応の図の説明</figcaption></figure>`,

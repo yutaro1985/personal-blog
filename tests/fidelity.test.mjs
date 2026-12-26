@@ -351,6 +351,11 @@ test("paragraph lists retain nesting and use one marker per item", async () => {
       ["number", 2, "次の子"],
       ["bullet", 1, "末尾"],
       ["number", 1, "前置き\n手順丙"],
+      ["number", 1, "引用前\n発言\n出典\n引用後"],
+      ["number", 1, "表前\n見本\n資料図版補足\n表後"],
+      ["number", 1, "除外前代替除外後"],
+      ["number", 1, "画像前画像後"],
+      ["number", 1, "最終手順"],
     ],
   );
 });
@@ -390,6 +395,8 @@ test("warnings omit queries and fragments without changing links", async () => {
     [
       ["unknown-link", "https://fixture.invalid/missing"],
       ["unknown-link", "https://fixture.invalid/other"],
+      ["unmapped-image", "https://cdn.invalid/no.png"],
+      ["excluded-image", "https://cdn.invalid/drop%2f.png"],
       ["excluded-image", "https://cdn.invalid/drop%2f.png"],
       ["unmapped-image", "https://cdn.invalid/unknown.png"],
     ],
