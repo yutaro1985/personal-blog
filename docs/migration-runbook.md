@@ -42,7 +42,7 @@ WXR の private/future/pending を単純に published に変換しない。
 
 1. [README の検査手順](../README.md#検査) に従い、`--changing-content dev`、`mise run validate`、`--changing-content build` を順に実行する。
 2. 両方の HTTP 試験で最後の `PASS classic WXR` と終了コード 0 を確認する。
-3. 失敗時は `tests/fixtures/classic.xml` の投稿 ID と `tests/classic.mjs` の対応表、`tests/classic-http.mjs` の補正を照合する。
+3. 失敗時は `tests/fixtures/classic.xml` の投稿 ID と `tests/classic.mjs` の対応表、`scripts/lib/migration.mjs` の変換結果を照合する。
 
 この試験は指定の合成 XML と PNG だけを使う。
 実データを fixture に置き換えたり、この試験用 SQL を既存の DB に適用したりしない。
@@ -51,6 +51,65 @@ WXR の private/future/pending を単純に published に変換しない。
 抜粋（添付ではキャプション）、`_wp_attachment_image_alt`、Yoast の `_yoast_wpseo_title` と `_yoast_wpseo_metadesc` は、XML から読み取った文字列の SHA-256 で照合する。
 空文字にもハッシュがあり、項目の欠落とは区別できる。
 ハッシュだけでは元の文字列を復元できないため、原本を非公開で保全する。
+
+### ローカルの WXR を変換して復元する
+
+リポジトリのルートで Node 24.20.0 と固定した lockfile を使う。
+開発サーバーを起動していない専用の作業場所で、まず合成例を試す。
+
+```sh
+npm ci --offline
+mise run validate
+node scripts/rehearse.mjs tests/fixtures/rehearsal.json example-plan convert
+node scripts/rehearse.mjs tests/fixtures/rehearsal.json example-http build
+```
+
+`convert` は変換だけを行う。
+`build` は同じ入力から再変換し、直前のビルドを使って、空の D1/R2 への投入、seed 再投入、停止中の複製・復元、復元後の HTTP 試験まで実行する。
+どちらも標準出力は件数の JSON だけで、変換結果は `.private/<第2引数>.json` に 0600 で新規作成する。
+第2引数には未使用の英数字、ハイフン、下線だけを使う。
+終了 1 の場合は表示された工程を確認する。
+投入以降で失敗しても変換結果は残るため、ファイルの存在だけで復元成功とは判断しない。
+
+#### 許可済みの入力に差し替える場合
+
+WXR 1.2（32 MiB 以下）、uploads の年・月を含むコピー、保存済みの外部画像を非公開の場所に用意する。
+実行中に入力を書き換えない。
+次の例を参考に、信頼できるローカル設定を `.private/input.json` に保存する。
+相対パスはすべてリポジトリのルートを基準とする。
+
+```json
+{
+  "wxr": ".private/export.xml",
+  "origin": "https://fixture.invalid",
+  "uploads": ".private/uploads",
+  "uploadsUrl": "https://fixture.invalid/wp-content/uploads/",
+  "external": ".private/external",
+  "images": { "https://cdn.invalid/example.png": "saved/example.png" },
+  "exclude": ["https://cdn.invalid/unavailable.jpg"],
+  "fixParen": true,
+  "slugs": { "41": "記録" }
+}
+```
+
+- `origin` は末尾のスラッシュを除いた旧オリジン。公開記事と固定ページの旧 URL はこのオリジンのクエリ・フラグメントなしの個別パスに限る。
+- `slugs` は投稿 ID ごとの新 slug の任意指定。通常は投稿名を一度デコードし、英数字・各言語の文字・結合記号・下線・ハイフンだけを許可する。転送元と転送先の重複、連鎖、ループは拒否し、末尾のスラッシュだけの差では転送を作らない。
+- `uploadsUrl` は添付 URL がない場合にも原本を照合するための任意の公開 URL 接頭辞。末尾にスラッシュを付ける。原本は `_wp_attached_file`、なければ添付 URL の `/uploads/` 以降を使う。縮小名は添付メタデータの文字列対から拾い、同じディレクトリの原本を参照する。
+- `images` はクエリを含む外部 URL と `external` 以下の相対パスの対応。ファイル名だけで探さない。`exclude` は取り込まない画像の URL。`fixParen` が true のときだけ先頭の `(https://` を `https://` に直す。これらは任意。
+- JPEG、PNG、GIF、WebP、AVIF の原本を使う。対応済みの画像でファイルがない場合や、パス逸脱、symlink、形式の不一致、対応の衝突がある場合は停止する。未対応の画像は警告を残し、他の本文を維持する。
+
+```sh
+node scripts/rehearse.mjs .private/input.json local-plan convert
+# local-plan.json の内容と警告を非公開のまま確認してから実行する
+node scripts/rehearse.mjs .private/input.json local-http build
+```
+
+`entries` には ID、旧新パス、本文、分類、SEO、公開・更新日時が入る。
+`media` には原本の絶対パス、SHA-256、配信先、alt、caption が入る。
+`terms`、`redirects`、`warnings`、`excluded`、`counts` で分類、転送、警告、除外理由、件数を照合する。
+終了 0 でも警告は残り得る。
+未知の内部リンク、外部カードの代替リンク、表を文章にした箇所、未対応の SEO 値、画像の除外を原文と照合する。
+本文や非公開パスを含むため、設定と結果をコミットしたり外部に貼ったりしない。
 
 ## 3. ローカル復旧演習
 

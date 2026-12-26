@@ -77,3 +77,15 @@ export function checkPage(html) {
   assert.match(html, /<h1\b[^>]*>移行実験の手引き<\/h1>/);
   assert.match(html, /<p\b[^>]*>青い図形は横幅80ピクセルです。<\/p>/);
 }
+
+export const headings = ["h1", "h2", "h3", "h4", "h5", "h6"];
+export const sample = xml.replace(
+  "<h2>測定結果</h2>",
+  `<p><div class="section">${headings.map((tag) => `<${tag}>章<a href="/pages/wxr-guide">次</a></${tag}><p>文`).join("")}</div></p>
+<pre><span>  a &lt; b</span>
+    <a href="https://example.invalid/source">ref</a></pre>
+<iframe title="資料" src="https://example.invalid/card"></iframe>
+<noscript><table><tr><td><a href="https://shop.invalid/?a=1&amp;b=2">商品</a></td></tr></table></noscript>
+<script>evil()</script><a onclick="evil()" href="javascript:evil()">危険</a>
+<!-- wp:paragraph --><p>ブロック</p><!-- /wp:paragraph --><ul><li>項目</li></ul><h2>測定結果</h2>`,
+);

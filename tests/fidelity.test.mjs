@@ -1,23 +1,261 @@
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  copyFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { classicPosts } from "./classic.mjs";
+import { convert } from "../scripts/lib/migration.mjs";
+import { sample, headings } from "./classic.mjs";
 
-const xml = readFileSync("tests/fixtures/classic.xml","utf8");
-const headings = ["h1","h2","h3","h4","h5","h6"];
-const sample = xml.replace("<h2>測定結果</h2>",`<p><div class="section">${headings.map(tag=>`<${tag}>章<a href="/pages/wxr-guide">次</a></${tag}><p>文`).join("")}</div></p>
-<pre><span>  a &lt; b</span>
-    <a href="https://example.invalid/source">ref</a></pre>
-<iframe title="資料" src="https://example.invalid/card"></iframe>
-<noscript><table><tr><td><a href="https://shop.invalid/?a=1&amp;b=2">商品</a></td></tr></table></noscript>
-<script>evil()</script><a onclick="evil()" href="javascript:evil()">危険</a>
-<!-- wp:paragraph --><p>ブロック</p><!-- /wp:paragraph --><ul><li>項目</li></ul>`);
-test("Classic sections, linked pre and inert cards preserve reading order and safe destinations",async()=>{
- const [post]=await classicPosts(false,sample);
- const blocks=post.content;
- assert.deepEqual(blocks.slice(0,12).map(b=>b.style),headings.flatMap(h=>[h,"normal"]));
- assert.equal(blocks[12].code,"  a < b\n    ref");
- const data=JSON.stringify(blocks);
- for(const s of ["https://example.invalid/source","https://example.invalid/card","資料","商品","https://shop.invalid/?a=1&b=2","ブロック","listItem","table"])assert.ok(data.includes(s),s);
- assert.doesNotMatch(data,/evil|javascript:|<iframe/);
+const options = {
+  origin: "https://fixture.invalid",
+  uploads: "tests/fixtures",
+};
+
+const xml = readFileSync("tests/fixtures/classic.xml", "utf8");
+test("Classic sections, linked pre and inert cards preserve reading order and safe destinations", async () => {
+  const { entries } = await convert(sample, options);
+  const blocks = entries[0].data.content;
+  assert.deepEqual(
+    blocks.slice(0, 12).map((b) => b.style),
+    headings.flatMap((h) => [h, "normal"]),
+  );
+  assert.equal(blocks[12].code, "  a < b\n    ref");
+  const data = JSON.stringify(blocks);
+  for (const s of [
+    "https://example.invalid/source",
+    "https://example.invalid/card",
+    "資料",
+    "商品",
+    "https://shop.invalid/?a=1&b=2",
+    "ブロック",
+    "listItem",
+    "table",
+  ])
+    assert.ok(data.includes(s), s);
+  assert.doesNotMatch(data, /evil|javascript:|<iframe/);
+});
+
+function temporary(t) {
+  const dir = mkdtempSync(join(tmpdir(), "wxr-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const meta = (key, value) =>
+  `<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value><![CDATA[${value}]]></wp:meta_value></wp:postmeta>`;
+const pair = (key, value) =>
+  `s:${key.length}:"${key}";s:${Buffer.byteLength(value)}:"${value}";`;
+const original = options.origin + "/uploads/2025/09/probe.png";
+const external = "https://cdn.invalid/media/probe.png";
+const missing = "https://cdn.invalid/missing.jpg";
+const rich = xml
+  .replaceAll(options.origin + "/uploads/probe.png", original)
+  .replace(
+    "<excerpt:encoded>図の説明",
+    meta("_wp_attached_file", "2025/09/probe.png") +
+      meta(
+        "_wp_attachment_metadata",
+        `a:1:{${pair("file", "probe-small.png")}}`,
+      ) +
+      "<excerpt:encoded>図の説明",
+  )
+  .replace(
+    '<img src="' + original + '" alt="青い長方形">',
+    `<a href="${original}"><img src="${original.replace("probe.", "probe-small.")}"></a><img src="(${external}"><img src="${missing}"><img src="https://track.invalid/pixel.gif" width="1"><a href="/missing/">残す</a>`,
+  )
+  .replace(
+    "</item>",
+    meta("_aioseo_title", "新しい題") +
+      meta("_aioseop_title", "古い題") +
+      meta("_aioseop_description", "旧説明") +
+      meta(
+        "_aioseo_description",
+        "#site_title #separator_sa #post_content #current_date",
+      ) +
+      meta(
+        "_aioseop_opengraph_settings",
+        `a:1:{${pair("aioseop_opengraph_settings_image", external)}}`,
+      ) +
+      "</item>",
+  );
+test("thumbnail, zoom, alt, caption, featured and share use the correct local original", async (t) => {
+  const root = temporary(t);
+  mkdirSync(join(root, "2025/09"), { recursive: true });
+  copyFileSync("tests/fixtures/probe.png", join(root, "2025/09/probe.png"));
+  const input = {
+    ...options,
+    uploads: root,
+    external: "tests/fixtures",
+    images: { [external]: "probe.png" },
+    exclude: [missing],
+    fixParen: true,
+  };
+  const {
+    media,
+    entries: [post],
+    warnings,
+  } = await convert(rich, input);
+  assert.equal(media.length, 2);
+  assert.equal(post.data.featured_image, media[0].url);
+  assert.equal(post.seo.image, media[1].url);
+  assert.equal(post.seo.title, "新しい題");
+  assert.equal(post.seo.description, "画像と表の記録");
+  const blocks = post.data.content;
+  assert.equal(blocks[4].alt, "青い長方形");
+  assert.equal(blocks[4].caption, "図の説明");
+  assert.equal(blocks[4].asset.url, media[0].url);
+  assert.equal(blocks[5].markDefs[0].href, media[0].url);
+  assert.equal(blocks[6].asset.url, media[1].url);
+  assert.equal(blocks.at(-1).markDefs[0].href, options.origin + "/missing/");
+  for (const code of [
+    "pixel",
+    "excluded-image",
+    "corrected-parenthesis",
+    "unknown-link",
+    "conflicting-title",
+    "template-description",
+  ])
+    assert.ok(
+      warnings.some((x) => x.reason === code),
+      code,
+    );
+  assert.doesNotMatch(
+    JSON.stringify(post),
+    /cdn\.invalid|track\.invalid|#site_title/,
+  );
+});
+test("refuses ambiguous assets, traversal, links, absent or invalid originals", async (t) => {
+  const root = temporary(t);
+  symlinkSync(resolve("tests/fixtures/probe.png"), join(root, "link.png"));
+  writeFileSync(join(root, "invalid.png"), "fake");
+  for (const path of [
+    "../probe.png",
+    "/abs.png",
+    "link.png",
+    "absent.png",
+    "invalid.png",
+  ]) {
+    await assert.rejects(
+      convert(
+        xml.replace("https://fixture.invalid/uploads/probe.png", external),
+        { ...options, external: root, images: { [external]: path } },
+      ),
+    );
+  }
+  await assert.rejects(
+    convert(xml, {
+      ...options,
+      images: { [options.origin + "/uploads/probe.png"]: "probe.png" },
+    }),
+    /ambiguous/,
+  );
+});
+test("public source pairing, single encoding, GMT and strict route checks", async () => {
+  const encoded = encodeURIComponent("旧記録").toLowerCase();
+  const input = xml
+    .replace("旧記録", encoded)
+    .replace(
+      "<wp:post_type>page",
+      "<wp:post_password>x</wp:post_password><wp:post_type>page",
+    );
+  const plan = await convert(input, { ...options, slugs: { 41: encoded } });
+  assert.deepEqual(
+    plan.entries.map((e) => e.sourceId),
+    ["41"],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(plan),
+    /DRAFT_ONLY_SECRET|移行実験の手引き/,
+  );
+  assert.deepEqual(plan.redirects, [
+    {
+      id: "41",
+      source: "/" + encoded.toUpperCase() + "/",
+      destination: "/posts/" + encoded.toUpperCase(),
+    },
+  ]);
+  assert.equal(plan.entries[0].published, "2026-02-01T15:15:00.000Z");
+  assert.equal(plan.entries[0].modified, "2026-02-03T01:00:00.000Z");
+  assert.equal(
+    (await convert(xml.replace("旧記録", "posts/classic"), options)).redirects
+      .length,
+    0,
+  );
+  for (const bad of [
+    xml.replace("旧記録", "pages/wxr-guide"),
+    xml.replace("旧記録", "_emdash/admin"),
+    xml.replace("旧記録", "%252f"),
+    xml.replace("classic</", "%25ff</"),
+    xml.replace("2026-02-01", "2026-02-31"),
+    xml.replace(">43<", ">41<"),
+    xml
+      .replace("旧記録", "other")
+      .replace("pages/wxr-guide</link>", "posts/classic</link>"),
+  ])
+    await assert.rejects(convert(bad, options));
+});
+test("private CLI emits counts only, rejects overwrite and suppresses malformed XML", (t) => {
+  const cwd = temporary(t),
+    config = join(cwd, "config.json"),
+    wxr = join(cwd, "input.xml");
+  writeFileSync(
+    config,
+    JSON.stringify({ ...options, uploads: resolve(options.uploads), wxr }),
+  );
+  writeFileSync(wxr, xml);
+  const run = (name) =>
+    spawnSync(
+      process.execPath,
+      [resolve("scripts/rehearse.mjs"), config, name, "convert"],
+      { cwd, encoding: "utf8" },
+    );
+  const result = run("report");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    items: 7,
+    entries: 2,
+    media: 1,
+    redirects: 1,
+    warnings: 0,
+    excluded: 4,
+  });
+  assert.equal(run("report").status, 1);
+  writeFileSync(wxr, "<secret>DRAFT_ONLY_SECRET");
+  const failure = run("error");
+  assert.equal(failure.status, 1);
+  assert.doesNotMatch(failure.stdout + failure.stderr, /secret/i);
+});
+
+test("explicit uploads base covers absent attachment URL and query-specific mappings stay distinct", async () => {
+  const input = xml
+    .replace(
+      /<wp:attachment_url>.*?<\/wp:attachment_url>/,
+      meta("_wp_attached_file", "probe.png"),
+    )
+    .replace(
+      "<h2>",
+      `<pre>
+  first</pre><img src="${external}?v=2"><h2>`,
+    );
+  const { entries, media, warnings } = await convert(input, {
+    ...options,
+    uploadsUrl: options.origin + "/uploads/",
+    external: "tests/fixtures",
+    images: { [external + "?v=1"]: "probe.png" },
+  });
+  assert.equal(media.length, 1);
+  assert.equal(entries[0].data.featured_image, media[0].url);
+  assert.equal(entries[0].data.content[0].code, "\n  first");
+  assert.deepEqual(
+    warnings.map((w) => w.reason),
+    ["unmapped-image"],
+  );
 });

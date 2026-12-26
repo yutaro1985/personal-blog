@@ -1,152 +1,18 @@
 // Mutate only a fresh, synthetic database owned by this test invocation.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { createServer } from "node:net";
-import { resolve, join, relative } from "node:path";
+import { spawnSync } from "node:child_process";
+import { renameSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { setTimeout as delay } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
+import { isolated } from "../scripts/lib/isolated.mjs";
 import { snapshot, restore } from "../scripts/lib/snapshot.mjs";
 import { prepareClassic, verifyClassic } from "./classic-http.mjs";
 
 const mode = process.argv[3];
 assert.ok(["dev", "build"].includes(mode), "Pass --changing-content dev|build");
-const socket = createServer();
-socket.listen(0, "127.0.0.1");
-await once(socket, "listening");
-const port = socket.address().port;
-await new Promise((done) => socket.close(done));
-mkdirSync(".private", { recursive: true });
-const work = mkdtempSync(resolve(".private/pagination-"));
-const state = join(work, "state");
-const config = join(work, "astro.config.mjs");
-writeFileSync(
-  config,
-  `
-import config from ${JSON.stringify(pathToFileURL(resolve("astro.config.mjs")).href)};
-import cloudflare from "@astrojs/cloudflare";
-export default { ...config, adapter: cloudflare({ imageService: "passthrough", persistState: { path: ${JSON.stringify(state)} } }) };
-`,
-);
-const origin = `http://127.0.0.1:${port}`;
-const env = {
-  ...process.env,
-  WRANGLER_SEND_METRICS: "false",
-  WRANGLER_LOG_PATH: join(work, "logs"),
-};
-let child, exited, db;
-let log = "";
-
-async function stop() {
-  if (!child) return;
-  const processToStop = child;
-  child = undefined;
-  if (!processToStop.pid) return exited;
-  try {
-    process.kill(-processToStop.pid, "SIGTERM");
-  } catch (error) {
-    if (error.code !== "ESRCH") throw error;
-  }
-  const timer = setTimeout(() => {
-    try {
-      process.kill(-processToStop.pid, "SIGKILL");
-    } catch (error) {
-      if (error.code !== "ESRCH") throw error;
-    }
-  }, 5000);
-  try {
-    await exited;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function start() {
-  const args =
-    mode === "dev"
-      ? [
-          "node_modules/astro/bin/astro.mjs",
-          "dev",
-          "--ignore-lock",
-          "--config",
-          relative(process.cwd(), config),
-          "--host",
-          "127.0.0.1",
-          "--port",
-          String(port),
-        ]
-      : [
-          "node_modules/wrangler/bin/wrangler.js",
-          "dev",
-          "--config",
-          "dist/server/wrangler.json",
-          "--local",
-          "--ip",
-          "127.0.0.1",
-          "--port",
-          String(port),
-          "--persist-to",
-          state,
-        ];
-  child = spawn(process.execPath, args, {
-    env,
-    detached: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let failure;
-  exited = new Promise((done) => {
-    child.once("exit", (code) => {
-      failure = `Server exited: ${code}`;
-      done();
-    });
-    child.once("error", (error) => {
-      failure = error.message;
-      done();
-    });
-  });
-  for (const stream of [child.stdout, child.stderr])
-    stream.on("data", (chunk) => {
-      log = (log + chunk).slice(-6000);
-    });
-  const deadline = Date.now() + 45000;
-  while (Date.now() < deadline && !failure) {
-    try {
-      const response = await fetch(origin, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(2000),
-      });
-      if (response.ok && (await response.text()).includes("記事一覧")) return;
-    } catch {
-      /* Wait for the owned local server to start. */
-    }
-    await delay(250);
-  }
-  throw new Error(`${failure ?? "Server startup timed out"}\n${log}`);
-}
-
-async function cleanup() {
-  db?.close();
-  db = undefined;
-  await stop();
-  rmSync(work, { recursive: true, force: true });
-}
-for (const [signal, code] of [
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-])
-  process.once(signal, () => {
-    void cleanup().finally(() => process.exit(code));
-  });
-
+const { work, state, start, stop, cleanup, initialized, origin } =
+  await isolated(mode);
+let db;
 async function page(url, path) {
   assert.equal(url.origin, origin);
   assert.equal(url.pathname, path, "Pagination must retain the taxonomy");
@@ -175,28 +41,7 @@ async function page(url, path) {
 try {
   await start(); // Initialize the schema in an empty, private state directory.
   await stop();
-  const directory = join(state, "v3/d1/miniflare-D1DatabaseObject");
-  const files = readdirSync(directory).filter((name) =>
-    /^[0-9a-f]+\.sqlite$/.test(name),
-  );
-  assert.equal(files.length, 1);
-  const database = join(directory, files[0]);
-  function seed(file) {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "node_modules/emdash/dist/cli/index.mjs",
-        "seed",
-        file,
-        "--database",
-        database,
-        "--uploads-dir",
-        join(work, "uploads"),
-      ],
-      { env, encoding: "utf8" },
-    );
-    assert.equal(result.status, 0, result.stderr + result.stdout);
-  }
+  const { database, seed } = initialized();
   seed("seed/seed.json");
   db = new DatabaseSync(database);
   assert.equal(db.prepare("SELECT count(*) AS n FROM users").get().n, 0);
@@ -227,7 +72,7 @@ try {
   };
   await start();
   const smoke = spawnSync(process.execPath, ["scripts/smoke.mjs"], {
-    env: { ...env, POC_URL: origin },
+    env: { ...process.env, POC_URL: origin },
     encoding: "utf8",
     timeout: 45000,
   });
@@ -389,7 +234,7 @@ try {
   }
   await stop();
   reset();
-  await prepareClassic(db, work, state, env, seed);
+  await prepareClassic(db, work, state, seed);
   db.close();
   db = undefined;
   const backup = join(work, "backup");
@@ -401,5 +246,6 @@ try {
   await start();
   await verifyClassic(origin, db);
 } finally {
+  db?.close();
   await cleanup();
 }

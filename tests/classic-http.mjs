@@ -1,164 +1,50 @@
-import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { hash } from "node:crypto";
-import {
-  classicPosts,
-  checkPaths,
-  paths,
-  source,
-  checkPage,
-} from "./classic.mjs";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { paths, checkPage, sample, headings } from "./classic.mjs";
+import { convert } from "../scripts/lib/migration.mjs";
+import { load } from "../scripts/lib/load.mjs";
 
 const png = readFileSync("tests/fixtures/probe.png");
-const media = "/_emdash/api/media/file/probe.png";
 const [article, page] = paths;
-
-export async function prepareClassic(db, work, state, env, seed) {
-  checkPaths(paths);
-  const entries = await classicPosts(true);
-  const [post, guide] = paths.map(({ id, to }) => {
-    const entry = entries.find((x) => String(x.sourceId) === id);
-    assert.equal(entry.status, "publish");
-    assert.equal(to, `/${entry.postType}s/${entry.slug}`);
-    return entry;
+export async function prepareClassic(db, work, state, seed) {
+  const plan = await convert(sample, {
+    origin: "https://fixture.invalid",
+    uploads: "tests/fixtures",
   });
-  const hidden = entries.filter((x) => x.status !== "publish");
-  assert.equal(
-    db
-      .prepare("SELECT count(*) AS n FROM ec_pages WHERE slug=?")
-      .get(guide.slug).n,
-    0,
-    "existing page slug",
-  );
-  const link = post.content[1].markDefs[0];
-  assert.equal(link.href, source.items.find((x) => x.id === page.id).url);
-  link.href = page.to;
-  const image = post.content.at(-1);
-  assert.equal(image.asset.url, post.featuredImage);
-  const attachment = source.items.find((x) => x.id === post.meta._thumbnail_id);
-  assert.equal(attachment.attachmentUrl, post.featuredImage);
-  assert.equal(attachment.altSha256, hash("sha256", image.alt));
-  image.caption = "図の説明";
-  assert.equal(attachment.excerptSha256, hash("sha256", image.caption));
-  image.asset = { _type: "reference", _ref: "probe", url: media };
-  const put = spawnSync(
-    process.execPath,
-    [
-      "node_modules/wrangler/bin/wrangler.js",
-      "r2",
-      "object",
-      "put",
-      "personal-blog-local-media/probe.png",
-      "--local",
-      "--persist-to",
-      state,
-      "--file",
-      "tests/fixtures/probe.png",
-      "--content-type",
-      "image/png",
-    ],
-    { env, encoding: "utf8" },
-  );
-  assert.equal(put.status, 0, put.stderr);
-  db.prepare(
-    "INSERT INTO media(id,filename,mime_type,size,width,height,alt,caption,storage_key) VALUES ('probe','probe.png','image/png',?,80,45,?,?,'probe.png')",
-  ).run(png.length, image.alt, image.caption);
-  const fixture = JSON.parse(readFileSync("seed/seed.json", "utf8"));
-  fixture.content = {
-    pages: [
-      {
-        id: guide.slug,
-        slug: guide.slug,
-        status: "published",
-        data: { title: guide.title, content: guide.content },
-      },
-    ],
-    posts: [
-      {
-        id: "classic",
-        slug: post.slug,
-        status: "published",
-        data: {
-          title: post.title,
-          content: post.content,
-          excerpt: post.excerpt,
-          featured_image: media,
-        },
-        taxonomies: { category: post.categories, tag: post.tags },
-      },
-      ...hidden.map((x) => ({
-        id: x.slug,
-        slug: x.slug,
-        status: "draft",
-        data: { title: x.title, content: x.content },
-      })),
-    ],
-  };
-  const file = join(work, "classic.json");
-  writeFileSync(file, JSON.stringify(fixture), { flag: "wx" });
-  seed(file);
+  assert.ok(plan.warnings.some((w) => w.reason === "unsafe-link"));
+  await load(plan, { db, work, state, seed });
   const row = db
-    .prepare(
-      "SELECT id,translation_group,content FROM ec_posts WHERE slug='classic'",
-    )
+    .prepare("SELECT id,content FROM ec_posts WHERE slug='classic'")
     .get();
   const blocks = JSON.parse(row.content);
-  assert.equal(blocks[1].children[0].text, "日本語の記録。");
-  blocks[1].children[0].text = "再編集済みの記録。";
-  db.prepare(
-    "UPDATE ec_posts SET content=?,published_at=?,updated_at=? WHERE id=?",
-  ).run(
+  const paragraph = blocks.find(
+    (b) => b.children?.[0].text === "日本語の記録。",
+  );
+  paragraph.children[0].text = "再編集済みの記録。";
+  db.prepare("UPDATE ec_posts SET content=? WHERE id=?").run(
     JSON.stringify(blocks),
-    post.date.toISOString(),
-    post.modified.toISOString(),
     row.id,
   );
-  db.prepare(
-    "UPDATE content_taxonomies SET published_at=? WHERE entry_id=?",
-  ).run(post.date.toISOString(), row.translation_group);
-  seed(file);
-  assert.deepEqual(
-    db
-      .prepare("SELECT id FROM ec_posts WHERE slug='classic'")
-      .all()
-      .map((x) => x.id),
-    [row.id],
-  );
-  db.prepare(
-    "INSERT INTO _emdash_seo(collection,content_id,seo_title,seo_description,seo_image) VALUES ('posts',?,?,?,?)",
-  ).run(
-    row.id,
-    post.meta._yoast_wpseo_title,
-    post.meta._yoast_wpseo_metadesc,
-    media,
-  );
-  db.prepare(
-    "INSERT INTO _emdash_redirects(id,source,destination) VALUES ('classic',?,?)",
-  ).run(encodeURI(article.from), article.to);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 0);
-}
+  seed(join(work, "converted.json"));
 
+  assert.equal(
+    db.prepare("SELECT id FROM ec_posts WHERE slug='classic'").get().id,
+    row.id,
+  );
+}
 export async function verifyClassic(origin, db) {
   const restored = db
-    .prepare(
-      "SELECT slug,status FROM ec_posts WHERE slug LIKE 'classic%' ORDER BY slug",
-    )
+    .prepare("SELECT slug,status FROM ec_posts WHERE slug LIKE 'classic%'")
     .all();
   assert.deepEqual(
     restored.map((x) => [x.slug, x.status]),
-    [
-      ["classic", "published"],
-      ["classic-draft", "draft"],
-      ["classic-future", "draft"],
-      ["classic-pending", "draft"],
-      ["classic-private", "draft"],
-    ],
+    [["classic", "published"]],
   );
   const asset = db
-    .prepare("SELECT alt,caption,size FROM media WHERE id='probe'")
+    .prepare("SELECT alt,caption,size,storage_key FROM media")
     .get();
+  const media = "/_emdash/api/media/file/" + asset.storage_key;
   assert.equal(asset.size, png.length);
   assert.equal(asset.alt, "青い長方形");
   assert.equal(asset.caption, "図の説明");
@@ -195,7 +81,14 @@ export async function verifyClassic(origin, db) {
   checkPage(await text(page.to));
   const html = await text(article.to);
   for (const part of [
+    "章",
     "測定結果",
+    'href="https://example.invalid/source"',
+    'href="https://example.invalid/card"',
+    'href="https://shop.invalid/?a=1&amp;b=2"',
+    "商品",
+    "  a &lt; b\n    ref",
+    "ブロック",
     "再編集済みの記録。",
     `href="${page.to}"`,
     "if (a &lt; b) return;",
@@ -212,7 +105,12 @@ export async function verifyClassic(origin, db) {
     "/tag/example/",
   ])
     assert.ok(html.includes(part), part);
-  assert.ok(!html.includes("fixture.invalid"));
+  for (const tag of headings)
+    assert.match(html, new RegExp("<" + tag + "[^>]*>章"));
+  assert.doesNotMatch(
+    html,
+    /fixture\.invalid|evil\(\)|<iframe|javascript:evil/,
+  );
   const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)];
   assert.equal(images.length, 2);
   for (const [, src] of images) {

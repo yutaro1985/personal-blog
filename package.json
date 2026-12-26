@@ -26,9 +26,12 @@
     "@emdash-cms/cloudflare": "1.2.0",
     "astro": "7.3.8",
     "emdash": "1.2.0",
+    "miniflare": "5.20261006.1-alpha",
+    "parse5": "7.3.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "sax": "1.6.1"
+    "sax": "1.6.1",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",

@@ -1,0 +1,206 @@
+import { parseFragment } from "parse5";
+
+const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
+const children = (node) => node.childNodes ?? [];
+const text = (node) =>
+  node.nodeName === "#text"
+    ? node.value
+    : node.tagName === "br"
+      ? "\n"
+      : /^(script|style|template|iframe)$/.test(node.tagName)
+        ? ""
+        : children(node).map(text).join("");
+export const plain = (html) => text(parseFragment(html ?? "")).trim();
+const decorators = new Map(
+  Object.entries({
+    strong: "strong",
+    b: "strong",
+    i: "em",
+    em: "em",
+    code: "code",
+    s: "strike-through",
+  }),
+);
+
+export async function body(html, { link, image, warn }) {
+  const out = [];
+  let seq = 0;
+  const key = () => String(++seq);
+  const block = (style = "normal") => ({
+    _type: "block",
+    _key: key(),
+    style,
+    children: [],
+    markDefs: [],
+  });
+  let current = block();
+  function flush(next = block()) {
+    if (current.children.some((c) => c.text.trim())) out.push(current);
+    current = next;
+  }
+  function span(value, { href, marks = [] } = {}) {
+    if (!value) return;
+    if (href) {
+      const id = key();
+      current.markDefs.push({ _key: id, _type: "link", href });
+      marks = [...marks, id];
+    }
+    current.children.push({ _type: "span", _key: key(), text: value, marks });
+  }
+  async function walk(n, ctx = {}) {
+    const tag = n.tagName;
+    const visit = async (context = ctx) => {
+      for (const child of children(n)) await walk(child, context);
+    };
+    if (n.nodeName === "#text") return span(n.value, ctx);
+    if (!tag) return visit();
+    if (/^(script|style|embed|object|svg|math|template|audio|video)$/.test(tag))
+      return warn("discarded-" + tag);
+    if (n.attrs.some((a) => /^on/i.test(a.name))) warn("discarded-event");
+    if (tag === "br") return span("\n", ctx);
+    if (tag === "iframe") {
+      const url = attr(n, "src");
+      const href = await link(url);
+      flush();
+      span(attr(n, "title") || href || "iframe", { href });
+      flush();
+      return warn("iframe-as-link");
+    }
+    if (tag === "pre") {
+      flush();
+      const start = n.sourceCodeLocation?.startTag?.endOffset;
+      const initial =
+        start && /^\r?\n/.test(html.slice(start, start + 2)) ? "\n" : "";
+      out.push({ _key: key(), _type: "code", code: initial + text(n) });
+      async function links(el) {
+        if (el.tagName === "a") {
+          const href = await link(attr(el, "href"));
+          if (href) {
+            span(text(el) || href, { href });
+            flush();
+          }
+        }
+        for (const child of children(el)) await links(child);
+      }
+      await links(n);
+      return;
+    }
+    if (tag === "img") {
+      if (["width", "height"].some((k) => /^0*1(?:px)?$/.test(attr(n, k))))
+        return warn("pixel");
+      const alt = attr(n, "alt");
+      const asset = await image(attr(n, "src"));
+      flush();
+      if (asset)
+        out.push({
+          _type: "image",
+          _key: key(),
+          asset: { _type: "reference", _ref: asset.id, url: asset.url },
+          alt: alt || asset.alt,
+          caption: ctx.caption || asset.caption,
+        });
+      if (ctx.href)
+        span(alt || asset?.alt || attr(n, "title") || ctx.href, ctx);
+      else if (!asset) span(alt);
+      flush();
+      return;
+    }
+    if (tag === "a") {
+      const href = await link(attr(n, "href"));
+      if (!children(n).length && href)
+        return span(attr(n, "title") || href, { href });
+      return visit({ ...ctx, href });
+    }
+    if (tag === "figure") {
+      const caption = children(n).find((c) => c.tagName === "figcaption");
+      if (
+        caption &&
+        children(n).some((c) => c.tagName === "img") &&
+        !caption.childNodes.some((c) => c.tagName)
+      ) {
+        for (const child of children(n))
+          if (child !== caption)
+            await walk(child, { ...ctx, caption: text(caption) });
+        return;
+      }
+    }
+    if (tag === "table") {
+      flush();
+      const rows = [];
+      function collect(el) {
+        if (el.tagName === "tr") rows.push(el);
+        else if (el === n || el.tagName !== "table")
+          children(el).forEach(collect);
+      }
+      collect(n);
+      function complex(el) {
+        return (
+          /^(a|img|noscript|pre|iframe|caption)$/.test(el.tagName) ||
+          (el !== n && el.tagName === "table") ||
+          children(el).some(complex)
+        );
+      }
+      if (rows.length && !complex(n)) {
+        const table = {
+          _type: "table",
+          _key: key(),
+          rows: rows.map((row) => ({
+            _type: "tableRow",
+            _key: key(),
+            cells: children(row)
+              .filter((c) => ["td", "th"].includes(c.tagName))
+              .map((c) => ({
+                _type: "tableCell",
+                _key: key(),
+                isHeader: c.tagName === "th",
+                content: [{ _type: "span", _key: key(), text: text(c) }],
+              })),
+          })),
+        };
+        table.hasHeaderRow = table.rows[0].cells.some((c) => c.isHeader);
+        out.push(table);
+        return;
+      }
+      warn("linearized-table");
+    }
+    if (decorators.has(tag))
+      return visit({
+        ...ctx,
+        marks: [...(ctx.marks ?? []), decorators.get(tag)],
+      });
+    if (tag === "ul" || tag === "ol") {
+      flush();
+      await visit({
+        ...ctx,
+        listItem: tag === "ol" ? "number" : "bullet",
+        level: (ctx.level ?? 0) + 1,
+      });
+      flush();
+      return;
+    }
+    if (
+      /^(h[1-6]|div|section|p|figure|blockquote|li|tr|td|th|article|hr|noscript)$/.test(
+        tag,
+      )
+    ) {
+      flush(block(/^h[1-6]$|^blockquote$/.test(tag) ? tag : "normal"));
+      if (tag === "li")
+        Object.assign(current, {
+          listItem: ctx.listItem ?? "bullet",
+          level: ctx.level ?? 1,
+        });
+      await visit();
+      flush();
+      return;
+    }
+    await visit();
+  }
+  await walk(
+    parseFragment(html, {
+      scriptingEnabled: false,
+      sourceCodeLocationInfo: true,
+    }),
+  );
+  flush();
+  return out;
+}

@@ -30,13 +30,13 @@ function fingerprint(item, field, value) {
 }
 
 /** Offline inventory only. Never renders HTML, fetches URLs, or changes publication state. */
-export function inventory(xml) {
+export function inventory(xml, onItem) {
   if (Buffer.byteLength(xml) > 32 * 1024 * 1024)
     throw new Error("WXR exceeds 32 MiB; split the export first");
   const parser = sax.parser(true, { xmlns: true });
   const stack = [];
   const items = [];
-  let current, wxrVersion, root;
+  let raw, current, wxrVersion, root;
   let channels = 0;
   parser.ondoctype = () => {
     throw new Error("DTD is not supported");
@@ -52,6 +52,7 @@ export function inventory(xml) {
     if (key === "item") {
       if (current || stack.length !== 3 || stack[1].key !== "channel")
         throw new Error("Nested or misplaced WXR item");
+      if (onItem) raw = { meta: Object.create(null) };
       current = { categories: [], media: [], flags: [] };
     }
   };
@@ -79,9 +80,21 @@ export function inventory(xml) {
       }
     }
     if (stack.at(-1)?.key === "item") {
+      if (raw && node.key === EXCERPT) raw.excerpt = node.text;
       if (node.key === EXCERPT)
         fingerprint(current, "excerptSha256", node.text);
       if (node.key === `${WP}|postmeta`) {
+        const key = node[`${WP}|meta_key`];
+        if (
+          raw &&
+          /^_(?:wp_attachment_(?:image_alt|metadata)|wp_attached_file|thumbnail_id|aioseop?_title|aioseop?_description|aioseop_opengraph_settings|yoast_wpseo_(?:title|metadesc))$/.test(
+            key,
+          )
+        ) {
+          if (Object.hasOwn(raw.meta, key))
+            throw new Error("Duplicate migration metadata");
+          raw.meta[key] = node[`${WP}|meta_value`] ?? "";
+        }
         const field = metadata.get(node[`${WP}|meta_key`]);
         if (field && node[`${WP}|meta_value`] !== undefined)
           fingerprint(current, field, node[`${WP}|meta_value`]);
@@ -103,6 +116,7 @@ export function inventory(xml) {
         });
       if (node.key === `${CONTENT}|encoded`) {
         const html = node.text;
+        if (raw) raw.html = html;
         fingerprint(current, "contentSha256", html);
         current.contentBytes = Buffer.byteLength(html);
         const patterns = {
@@ -130,6 +144,7 @@ export function inventory(xml) {
     }
     if (node.key === "item") {
       current.passwordProtected ??= false;
+      onItem?.(current, raw);
       items.push(current);
       current = undefined;
     }
