@@ -140,7 +140,7 @@ export async function body(html, { link, image, warn }) {
           _type: "image",
           _key: key(),
           asset: { _type: "reference", _ref: asset.id, url: asset.url },
-          alt: alt || asset.alt,
+          alt: alt ?? asset.alt,
           caption: ctx.caption || asset.caption,
         });
       if (ctx.href)
@@ -162,9 +162,15 @@ export async function body(html, { link, image, warn }) {
         children(n).some((c) => c.tagName === "img") &&
         !caption.childNodes.some((c) => c.tagName)
       ) {
+        const start = out.length;
         for (const child of children(n))
           if (child !== caption)
             await walk(child, { ...ctx, caption: text(caption) });
+        if (!out.slice(start).some((b) => b._type === "image")) {
+          flush();
+          span(text(caption));
+          flush();
+        }
         return;
       }
     }
@@ -212,6 +218,10 @@ export async function body(html, { link, image, warn }) {
         ...ctx,
         marks: [...(ctx.marks ?? []), decorators.get(tag)],
       });
+    if (tag === "p" && current.listItem) {
+      if (current.children.some((c) => c.text.trim())) span("\n");
+      return visit();
+    }
     if (tag === "ul" || tag === "ol") {
       flush();
       await visit({

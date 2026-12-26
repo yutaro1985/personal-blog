@@ -90,3 +90,36 @@ export const sample = xml.replace(
 <script>evil()</script><a onclick="evil()" href="javascript:evil()">危険</a>
 <!-- wp:paragraph --><p>ブロック</p><!-- /wp:paragraph --><ul><li>項目</li></ul><h2>測定結果</h2>`,
 );
+
+export const oldArticle = encodeURIComponent("旧記録").toLowerCase();
+export const share = "https://cdn.invalid/social.png";
+export const revised = sample
+  .replace("旧記録", oldArticle)
+  .replace("/pages/wxr-guide</link>", "/a+b/</link>")
+  .replaceAll('href="/pages/wxr-guide', 'href="/a+b/')
+  .replaceAll(
+    'href="https://fixture.invalid/pages/wxr-guide',
+    'href="https://fixture.invalid/a+b/',
+  )
+  .replace(
+    "<wp:post_type>page",
+    `
+<wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>42</wp:meta_value></wp:postmeta>
+<wp:postmeta><wp:meta_key>_aioseop_opengraph_settings</wp:meta_key><wp:meta_value>s:5:"image";s:${share.length}:"${share}";</wp:meta_value></wp:postmeta>
+<wp:post_type>page`,
+  )
+  .replace(
+    "<ul><li>項目</li></ul>",
+    `
+<ol><li><p>手順甲</p><ul><li><p>補足甲</p></li><li><p>補足乙</p></li></ul></li><li><p>手順乙</p></li></ol>
+<ul><li><p>項目甲</p></li><li><p>項目乙</p></li></ul>
+<ol><li>前置き<p>手順丙</p></li></ol>
+<img src="/uploads/probe.png" alt="">
+<figure><img src="https://cdn.invalid/drop.png"><figcaption>除外した図の説明</figcaption></figure>
+<figure><img src="https://cdn.invalid/unknown.png"><figcaption>未対応の図の説明</figcaption></figure>`,
+  );
+export const revisedOptions = {
+  origin: "https://fixture.invalid",
+  uploads: "tests/fixtures",
+  exclude: ["https://cdn.invalid/drop.png"],
+};

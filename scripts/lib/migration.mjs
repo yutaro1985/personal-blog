@@ -23,6 +23,7 @@ function routes(records, { origin, slugs = {} }) {
     destinations = new Set(),
     redirects = [];
   for (const { item } of records) {
+    assert.ok(!/\/(?:\.|%2e){1,2}(?:\/|$)/i.test(item.url), "path traversal");
     const url = web(item.url);
     assert.equal(url?.origin, origin);
     assert.ok(
@@ -40,12 +41,18 @@ function routes(records, { origin, slugs = {} }) {
     assert.ok(!sources.has(from) && !destinations.has(to), "duplicate route");
     sources.set(from, { name, to });
     destinations.add(to);
-    if (from !== to)
-      redirects.push({
-        id: item.id,
-        source: from + (url.pathname.endsWith("/") ? "/" : ""),
-        destination: to,
-      });
+    if (from !== to) {
+      const source = url.pathname.replace(/%[a-f0-9]{2}/gi, (part) =>
+        part.toUpperCase(),
+      );
+      redirects.push({ id: item.id, source, destination: to });
+      if (source !== url.pathname)
+        redirects.push({
+          id: item.id + "-original",
+          source: url.pathname,
+          destination: to,
+        });
+    }
   }
   for (const { destination } of redirects)
     assert.ok(!sources.has(destination), "chain or loop");
@@ -66,7 +73,7 @@ function seoText(meta, field, fallback, warn) {
     .map(plain)
     .filter(Boolean);
   if (new Set(values).size > 1) warn("conflicting-" + field);
-  if (values[0] && /#\w+|%%[^%]+%%/.test(values[0])) {
+  if (values[0] && /#[a-zA-Z_]\w*|%%[^%]+%%/.test(values[0])) {
     warn("template-" + field);
     return fallback;
   }
@@ -182,12 +189,11 @@ export async function convert(xml, options) {
       const list = (taxonomies[kind] ??= []);
       if (!list.includes(term)) list.push(term);
     }
-    const data = { title, content };
-    if (item.type === "post")
-      Object.assign(data, { excerpt: summary, featured_image: featured?.url });
+    const data = { title, content, featured_image: featured?.url };
+    if (item.type === "post") data.excerpt = summary;
     entries.push({
       sourceId: id,
-      from: pathKey(base) + (base.pathname.endsWith("/") ? "/" : ""),
+      from: base.pathname,
       collection: item.type + "s",
       to,
       slug: name,

@@ -1,16 +1,28 @@
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { paths, checkPage, sample, headings } from "./classic.mjs";
+import { parseFragment } from "parse5";
+import sharp from "sharp";
+import {
+  paths,
+  checkPage,
+  revised,
+  revisedOptions,
+  oldArticle,
+  share,
+  headings,
+} from "./classic.mjs";
 import { convert } from "../scripts/lib/migration.mjs";
 import { load } from "../scripts/lib/load.mjs";
 
 const png = readFileSync("tests/fixtures/probe.png");
 const [article, page] = paths;
 export async function prepareClassic(db, work, state, seed) {
-  const plan = await convert(sample, {
-    origin: "https://fixture.invalid",
-    uploads: "tests/fixtures",
+  await sharp(png).resize(32, 18).png().toFile(join(work, "social.png"));
+  const plan = await convert(revised, {
+    ...revisedOptions,
+    external: work,
+    images: { [share]: "social.png" },
   });
   assert.ok(plan.warnings.some((w) => w.reason === "unsafe-link"));
   await load(plan, { db, work, state, seed });
@@ -42,7 +54,7 @@ export async function verifyClassic(origin, db) {
     [["classic", "published"]],
   );
   const asset = db
-    .prepare("SELECT alt,caption,size,storage_key FROM media")
+    .prepare("SELECT alt,caption,size,storage_key FROM media WHERE width=80")
     .get();
   const media = "/_emdash/api/media/file/" + asset.storage_key;
   assert.equal(asset.size, png.length);
@@ -68,17 +80,43 @@ export async function verifyClassic(origin, db) {
     );
     return body;
   }
-  const redirect = await get(article.from, 301);
-  assert.equal(
-    new URL(redirect.headers.get("location"), origin).href,
-    origin + article.to,
-  );
+  for (const [from, to] of [
+    [article.from, article.to],
+    ["/" + oldArticle + "/", article.to],
+    ["/a+b/", page.to],
+  ]) {
+    const redirect = await get(from, 301);
+    assert.equal(
+      new URL(redirect.headers.get("location"), origin).href,
+      origin + to,
+    );
+  }
   for (const { to } of paths)
     assert.ok(
       (await text(to)).includes('rel="canonical" href="' + origin + to + '"'),
       to,
     );
-  checkPage(await text(page.to));
+  const guide = await text(page.to);
+  checkPage(guide);
+  const social =
+    "/_emdash/api/media/file/" +
+    db.prepare("SELECT storage_key FROM media WHERE width=32").get()
+      .storage_key;
+  assert.notEqual(social, media);
+  assert.ok(
+    guide.includes('property="og:image" content="' + origin + social + '"'),
+  );
+  assert.equal(
+    guide.match(/<article[^>]*>[\s\S]*?<img\b[^>]*src="([^"]+)"/)?.[1],
+    media,
+  );
+  assert.ok(
+    guide.indexOf('src="' + media + '"') < guide.indexOf("青い図形は横幅"),
+  );
+  assert.deepEqual(
+    Buffer.from(await (await get(social)).arrayBuffer()),
+    await sharp(png).resize(32, 18).png().toBuffer(),
+  );
   const html = await text(article.to);
   for (const part of [
     "章",
@@ -115,9 +153,25 @@ export async function verifyClassic(origin, db) {
     html,
     /fixture\.invalid|tracking\.invalid|evil\(\)|<iframe|javascript:evil/,
   );
-  const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)];
-  assert.equal(images.length, 2);
-  for (const [, src] of images) {
+  const images = [...html.matchAll(/<img\b[^>]*>/g)].map(([tag]) =>
+    Object.fromEntries(
+      parseFragment(tag).childNodes[0].attrs.map((a) => [a.name, a.value]),
+    ),
+  );
+  assert.equal(images.length, 3);
+  assert.equal(images[1].alt, "");
+  assert.equal(images[2].alt, "青い長方形");
+  for (const caption of ["除外した図の説明", "未対応の図の説明"])
+    assert.equal(html.split(caption).length, 2);
+  const lists = html
+    .slice(html.indexOf("<ol"), html.lastIndexOf("</ol>") + 5)
+    .replace(/<([^ >]+)[^>]*>/g, "<$1>")
+    .replace(/\s/g, "");
+  assert.equal(
+    lists,
+    "<ol><li>手順甲<ul><li>補足甲</li><li>補足乙</li></ul></li><li>手順乙</li></ol><ul><li>項目甲</li><li>項目乙</li></ul><ol><li>前置き<br>手順丙</li></ol>",
+  );
+  for (const { src } of images) {
     const r = await get(src);
     assert.equal(r.headers.get("content-type"), "image/png");
     assert.deepEqual(Buffer.from(await r.arrayBuffer()), png);

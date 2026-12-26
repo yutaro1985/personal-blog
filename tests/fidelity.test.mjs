@@ -13,7 +13,14 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { convert } from "../scripts/lib/migration.mjs";
-import { sample, headings } from "./classic.mjs";
+import {
+  sample,
+  headings,
+  revised,
+  revisedOptions,
+  share,
+  oldArticle,
+} from "./classic.mjs";
 
 const options = {
   origin: "https://fixture.invalid",
@@ -205,6 +212,11 @@ test("public source pairing, single encoding, GMT and strict route checks", asyn
       source: "/" + encoded.toUpperCase() + "/",
       destination: "/posts/" + encoded.toUpperCase(),
     },
+    {
+      id: "41-original",
+      source: "/" + encoded + "/",
+      destination: "/posts/" + encoded.toUpperCase(),
+    },
   ]);
   assert.equal(plan.entries[0].published, "2026-02-01T15:15:00.000Z");
   assert.equal(plan.entries[0].modified, "2026-02-03T01:00:00.000Z");
@@ -217,6 +229,10 @@ test("public source pairing, single encoding, GMT and strict route checks", asyn
     xml.replace("旧記録", "pages/wxr-guide"),
     xml.replace("旧記録", "_emdash/admin"),
     xml.replace("旧記録", "%252f"),
+    xml.replace("旧記録", "a/%2e%2e/b"),
+    xml
+      .replace("旧記録", "a+b")
+      .replace("pages/wxr-guide</link>", "a%2Bb</link>"),
     xml.replace("classic</", "%25ff</"),
     xml.replace("2026-02-01", "2026-02-31"),
     xml.replace(">43<", ">41<"),
@@ -282,4 +298,89 @@ test("explicit uploads base covers absent attachment URL and query-specific mapp
     warnings.map((w) => w.reason),
     ["unmapped-image"],
   );
+});
+
+test("keep original path spellings for exact redirects", async () => {
+  const plan = await convert(revised, revisedOptions);
+  assert.deepEqual(
+    plan.entries.map((e) => e.from),
+    ["/" + oldArticle + "/", "/a+b/"],
+  );
+  for (const entry of plan.entries)
+    assert.ok(
+      plan.redirects.some(
+        (r) => r.source === entry.from && r.destination === entry.to,
+      ),
+    );
+});
+test("paragraph lists retain nesting and use one marker per item", async () => {
+  const { entries } = await convert(revised, revisedOptions);
+  assert.deepEqual(
+    entries[0].data.content
+      .filter((b) => b.listItem)
+      .map((b) => [
+        b.listItem,
+        b.level,
+        b.children
+          .map((c) => c.text)
+          .join("")
+          .trim(),
+      ]),
+    [
+      ["number", 1, "手順甲"],
+      ["bullet", 2, "補足甲"],
+      ["bullet", 2, "補足乙"],
+      ["number", 1, "手順乙"],
+      ["bullet", 1, "項目甲"],
+      ["bullet", 1, "項目乙"],
+      ["number", 1, "前置き\n手順丙"],
+    ],
+  );
+});
+test("decorative alt and omitted image captions survive conversion", async () => {
+  const { entries } = await convert(
+    revised.replace(' alt="青い長方形"', ""),
+    revisedOptions,
+  );
+  const blocks = entries[0].data.content;
+  assert.deepEqual(
+    blocks.filter((b) => b._type === "image").map((b) => b.alt),
+    ["", "青い長方形"],
+  );
+  for (const caption of ["除外した図の説明", "未対応の図の説明"])
+    assert.equal(JSON.stringify(blocks).split(caption).length, 2);
+});
+test("page thumbnail stays separate from its social image", async (t) => {
+  const external = temporary(t);
+  copyFileSync("tests/fixtures/probe.png", join(external, "social.png"));
+  const { entries, media } = await convert(revised, {
+    ...revisedOptions,
+    external,
+    images: { [share]: "social.png" },
+  });
+  assert.equal(entries[1].data.featured_image, media[0].url);
+  assert.equal(entries[1].seo.image, media[1].url);
+  assert.notEqual(media[0].url, media[1].url);
+});
+test("SEO numbers remain literal unless mixed with templates", async () => {
+  for (const token of [
+    "",
+    "#site_title",
+    "#separator_sa",
+    "#post_content",
+    "#current_date",
+    "%%title%%",
+  ]) {
+    const { entries } = await convert(
+      xml.replace(
+        "</item>",
+        meta("_aioseo_title", "連載 #1 " + token) + "</item>",
+      ),
+      options,
+    );
+    assert.equal(
+      entries[0].seo.title,
+      token ? entries[0].data.title : "連載 #1",
+    );
+  }
 });
