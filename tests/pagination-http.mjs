@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,8 @@ import { resolve, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { snapshot, restore } from "../scripts/lib/snapshot.mjs";
+import { prepareClassic, verifyClassic } from "./classic-http.mjs";
 
 const mode = process.argv[3];
 assert.ok(["dev", "build"].includes(mode), "Pass --changing-content dev|build");
@@ -118,6 +121,7 @@ async function start() {
   while (Date.now() < deadline && !failure) {
     try {
       const response = await fetch(origin, {
+        redirect: "manual",
         signal: AbortSignal.timeout(2000),
       });
       if (response.ok && (await response.text()).includes("記事一覧")) return;
@@ -177,20 +181,23 @@ try {
   );
   assert.equal(files.length, 1);
   const database = join(directory, files[0]);
-  const seed = spawnSync(
-    process.execPath,
-    [
-      "node_modules/emdash/dist/cli/index.mjs",
-      "seed",
-      "seed/seed.json",
-      "--database",
-      database,
-      "--uploads-dir",
-      join(work, "uploads"),
-    ],
-    { env, encoding: "utf8" },
-  );
-  assert.equal(seed.status, 0, seed.stderr + seed.stdout);
+  function seed(file) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "node_modules/emdash/dist/cli/index.mjs",
+        "seed",
+        file,
+        "--database",
+        database,
+        "--uploads-dir",
+        join(work, "uploads"),
+      ],
+      { env, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+  }
+  seed("seed/seed.json");
   db = new DatabaseSync(database);
   assert.equal(db.prepare("SELECT count(*) AS n FROM users").get().n, 0);
   // Equal timestamps deliberately put the ID tie-breaker across the page boundary.
@@ -380,6 +387,19 @@ try {
       );
     }
   }
+  await stop();
+  reset();
+  await prepareClassic(db, work, state, env, seed);
+  db.close();
+  db = undefined;
+  const backup = join(work, "backup");
+  const saved = await snapshot(state, backup);
+  const original = join(work, "original");
+  renameSync(state, original);
+  assert.deepEqual(await restore(backup, state), saved);
+  db = new DatabaseSync(database);
+  await start();
+  await verifyClassic(origin, db);
 } finally {
   await cleanup();
 }

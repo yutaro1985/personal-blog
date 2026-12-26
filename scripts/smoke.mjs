@@ -21,12 +21,21 @@ const cases = [
   ["/rss.xml", 200, "<rss"],
   ["/robots.txt", 200, "Disallow: /"],
   ["/_emdash/admin/", 302, ""],
+  ["/_emdash/admin/setup", 200, "EmDash"],
   ["/_emdash/api/collections", 401, ""],
+  ["/sitemap-posts.xml", 200, "<urlset"],
 ];
+const bodies = new Map();
 for (const [path, status, text] of cases) {
   const response = await fetch(new URL(path, origin), { redirect: "manual" });
   const body = await response.text();
   assert.equal(response.status, status, path);
+  if (path === "/_emdash/admin/")
+    assert.equal(
+      new URL(response.headers.get("location"), origin).href,
+      new URL("/_emdash/admin/setup", origin).href,
+    );
+  bodies.set(path, body);
   assert.ok(body.includes(text), `${path}: missing expected content`);
   assert.ok(!body.includes("DRAFT_ONLY_SECRET"), `${path}: draft leak`);
   assert.equal(
@@ -39,27 +48,21 @@ for (const [path, status, text] of cases) {
     `PASS ${path}: ${status}, content, draft boundary, no-store/noindex`,
   );
 }
-const admin = await fetch(new URL("/_emdash/admin/", origin));
-assert.equal(admin.status, 200);
-assert.match(await admin.text(), /EmDash|emdash/);
-console.log("PASS standard admin/setup is reachable (no account created)");
-const article = await (await fetch(new URL("/posts/日本語/", origin))).text();
+const article = bodies.get("/posts/日本語/");
 const expectedCanonical = new URL("/posts/日本語", origin).href;
 assert.ok(
   article.includes(`rel="canonical" href="${expectedCanonical}"`),
   "article canonical uses the local origin and no trailing slash",
 );
-const sitemap = await (
-  await fetch(new URL("/sitemap-posts.xml", origin))
-).text();
+const sitemap = bodies.get("/sitemap-posts.xml");
 assert.ok(
   sitemap.includes(`<loc>${expectedCanonical}</loc>`),
   "canonical matches standard sitemap",
 );
 assert.ok(!sitemap.includes("draft-only"), "sitemap excludes drafts");
-const category = await (await fetch(new URL("/category/tech/", origin))).text();
+const category = bodies.get("/category/tech/");
 assert.match(category, /<h1[^>]*>技術<\/h1>/, "taxonomy has a visible heading");
-const child = await (await fetch(new URL("/category/cloud/", origin))).text();
+const child = bodies.get("/category/cloud/");
 assert.match(
   child,
   /<h1[^>]*>クラウド<\/h1>/,
