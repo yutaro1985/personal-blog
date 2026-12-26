@@ -169,7 +169,7 @@ export async function verifyClassic(origin, db) {
     .replace(/\s/g, "");
   assert.equal(
     lists,
-    "<ol><li>手順甲<ul><li>補足甲</li><li>補足乙</li></ul></li><li>手順乙</li></ol><ul><li>項目甲</li><li>項目乙</li></ul><ol><li>前置き<br>手順丙</li></ol>",
+    "<ol><li>手順甲<ul><li>補足甲</li><li>補足乙</li></ul></li><li>手順乙</li></ol><ul><li>親<ol><li>子</li></ol>続き</li><li>兄弟</li><li>項目甲</li><li>項目乙</li></ul><ol><li>前置き<br>手順丙</li></ol>",
   );
   for (const { src } of images) {
     const r = await get(src);

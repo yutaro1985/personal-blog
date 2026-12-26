@@ -35,7 +35,8 @@ export async function body(html, { link, image, warn }) {
   });
   let current = block();
   function flush(next = block()) {
-    if (current.children.some((c) => c.text.trim())) out.push(current);
+    if (current.children.some((c) => c._type === "@list" || c.text.trim()))
+      out.push(current);
     current = next;
   }
   function span(value, { href, marks = [] } = {}) {
@@ -219,17 +220,43 @@ export async function body(html, { link, image, warn }) {
         marks: [...(ctx.marks ?? []), decorators.get(tag)],
       });
     if (tag === "p" && current.listItem) {
-      if (current.children.some((c) => c.text.trim())) span("\n");
+      if (
+        current.children.at(-1)?._type !== "@list" &&
+        current.children.some((c) => c.text?.trim())
+      )
+        span("\n");
       return visit();
     }
     if (tag === "ul" || tag === "ol") {
+      const listItem = tag === "ol" ? "number" : "bullet";
+      const level = (ctx.level ?? 0) + 1;
+      // Flat list blocks can only append a sublist at the end of its parent.
+      const siblings = children(n.parentNode);
+      const inline =
+        current.listItem &&
+        (ctx.inline ||
+          siblings
+            .slice(siblings.indexOf(n) + 1)
+            .some((c) => c.tagName || c.value?.trim()));
+      const parent = current;
+      if (inline) current = block();
+      else flush();
+      const start = out.length;
+      await visit({ ...ctx, listItem, level, inline });
       flush();
-      await visit({
-        ...ctx,
-        listItem: tag === "ol" ? "number" : "bullet",
-        level: (ctx.level ?? 0) + 1,
-      });
-      flush();
+      if (inline) {
+        current = parent;
+        const items = out.splice(start);
+        if (items.length)
+          current.children.push({
+            _type: "@list",
+            _key: key(),
+            listItem,
+            level,
+            mode: "html",
+            children: items,
+          });
+      }
       return;
     }
     if (

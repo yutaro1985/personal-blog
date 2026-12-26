@@ -36,6 +36,12 @@ test("Classic sections, linked pre and inert cards preserve reading order and sa
     headings.flatMap((h) => [h, "normal"]),
   );
   assert.equal(blocks[12].code, "  a < b\n    ref");
+  const ref = blocks[13];
+  assert.equal(ref.children[0].text, "ref");
+  assert.equal(
+    ref.markDefs.find((m) => ref.children[0].marks.includes(m._key))?.href,
+    "https://example.invalid/source",
+  );
   const data = JSON.stringify(blocks);
   for (const s of [
     "https://example.invalid/source",
@@ -331,11 +337,33 @@ test("paragraph lists retain nesting and use one marker per item", async () => {
       ["bullet", 2, "補足甲"],
       ["bullet", 2, "補足乙"],
       ["number", 1, "手順乙"],
+      ["bullet", 1, "親続き"],
+      ["bullet", 1, "兄弟"],
       ["bullet", 1, "項目甲"],
       ["bullet", 1, "項目乙"],
       ["number", 1, "前置き\n手順丙"],
     ],
   );
+});
+test("exclude matches mapped images across fragment and escape case changes", async () => {
+  const { entries, warnings } = await convert(revised, {
+    ...revisedOptions,
+    external: "tests/fixtures",
+    images: { [revisedOptions.exclude[0]]: "probe.png" },
+  });
+  assert.ok(warnings.some((w) => w.reason === "excluded-image"));
+  const blocks = entries[0].data.content;
+  assert.equal(blocks.filter((b) => b._type === "image").length, 2);
+  assert.ok(blocks.some((b) => b.children?.[0].text === "除外した図の説明"));
+});
+test("warnings omit query secrets without changing links", async () => {
+  const input = revised.replace(
+    "ブロック",
+    '<a href="/missing?sig=hidden">別</a>',
+  );
+  const { entries, warnings } = await convert(input, revisedOptions);
+  assert.doesNotMatch(JSON.stringify(warnings), /hidden/);
+  assert.match(JSON.stringify(entries[0].data.content), /missing\?sig=hidden/);
 });
 test("decorative alt and omitted image captions survive conversion", async () => {
   const { entries } = await convert(
@@ -362,9 +390,11 @@ test("page thumbnail stays separate from its social image", async (t) => {
   assert.equal(entries[1].seo.image, media[1].url);
   assert.notEqual(media[0].url, media[1].url);
 });
-test("SEO numbers remain literal unless mixed with templates", async () => {
+test("SEO numbers and hashtags remain literal unless mixed with templates", async () => {
   for (const token of [
     "",
+    "#post_title",
+    "%post_title%",
     "#site_title",
     "#separator_sa",
     "#post_content",
@@ -374,13 +404,13 @@ test("SEO numbers remain literal unless mixed with templates", async () => {
     const { entries } = await convert(
       xml.replace(
         "</item>",
-        meta("_aioseo_title", "連載 #1 " + token) + "</item>",
+        meta("_aioseo_title", "連載 #1 #JavaScript #AWS " + token) + "</item>",
       ),
       options,
     );
     assert.equal(
       entries[0].seo.title,
-      token ? entries[0].data.title : "連載 #1",
+      token ? entries[0].data.title : "連載 #1 #JavaScript #AWS",
     );
   }
 });

@@ -73,7 +73,12 @@ function seoText(meta, field, fallback, warn) {
     .map(plain)
     .filter(Boolean);
   if (new Set(values).size > 1) warn("conflicting-" + field);
-  if (values[0] && /#[a-zA-Z_]\w*|%%[^%]+%%/.test(values[0])) {
+  if (
+    values[0] &&
+    /#(?:post_(?:title|content|excerpt|date)|site_(?:title|description)|separator_sa|current_(?:date|year|month|day)|author_name|category_title)\b|%%[^%]+%%|%[a-zA-Z_][\w-]*%/.test(
+      values[0],
+    )
+  ) {
     warn("template-" + field);
     return fallback;
   }
@@ -111,7 +116,8 @@ export async function convert(xml, options) {
   const { sources, redirects } = routes(eligible, options);
   const pending = new Set(eligible.map((r) => r.item.id));
   let id;
-  const warn = (reason, url) => warnings.push({ id, reason, url });
+  const warn = (reason, url) =>
+    warnings.push({ id, reason, url: url?.split(/[?#]/, 1)[0] });
   const { image, byId, assets } = imageIndex(records.values(), options, warn);
   const entries = [],
     terms = { category: new Map(), tag: new Map() };

@@ -112,14 +112,14 @@ export const revised = sample
     "<ul><li>項目</li></ul>",
     `
 <ol><li><p>手順甲</p><ul><li><p>補足甲</p></li><li><p>補足乙</p></li></ul></li><li><p>手順乙</p></li></ol>
-<ul><li><p>項目甲</p></li><li><p>項目乙</p></li></ul>
+<ul><li><p>親</p><ol><li>子</li></ol><p>続き</p></li><li>兄弟</li><li><p>項目甲</p></li><li><p>項目乙</p></li></ul>
 <ol><li>前置き<p>手順丙</p></li></ol>
 <img src="/uploads/probe.png" alt="">
-<figure><img src="https://cdn.invalid/drop.png"><figcaption>除外した図の説明</figcaption></figure>
-<figure><img src="https://cdn.invalid/unknown.png"><figcaption>未対応の図の説明</figcaption></figure>`,
+<figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>
+<figure><img src="https://cdn.invalid/unknown.png?sig=hidden"><figcaption>未対応の図の説明</figcaption></figure>`,
   );
 export const revisedOptions = {
   origin: "https://fixture.invalid",
   uploads: "tests/fixtures",
-  exclude: ["https://cdn.invalid/drop.png"],
+  exclude: ["https://cdn.invalid/drop%2F.png?sig=hidden"],
 };
