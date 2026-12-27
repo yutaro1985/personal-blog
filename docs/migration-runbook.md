@@ -68,6 +68,8 @@ node scripts/rehearse.mjs tests/fixtures/rehearsal.json example-http build
 
 `convert` は変換だけを行う。
 `build` は同じ入力から再変換し、直前のビルドを使って、空の D1/R2 への投入、seed 再投入、停止中の複製・復元、復元後の HTTP 試験まで実行する。
+復元後の本文、リンク先、画像の URL と alt、出現順が変換計画と異なると、`restored HTTP` で停止する。
+通常の文章では連続する空白をまとめ、コードブロックでは空白と改行も照合する。
 固定ページのアイキャッチ欄を追加したため、古いビルドを使い回さず、空の検証環境で実行する。
 既存 DB のスキーマは変更しない。
 どちらも標準出力は件数の JSON だけで、変換結果は `.private/<第2引数>.json` に 0600 で新規作成する。
@@ -114,6 +116,8 @@ node scripts/rehearse.mjs .private/input.json local-http build
 `media` には原本の絶対パス、SHA-256、配信先、alt、caption が入る。
 `terms`、`redirects`、`warnings`、`excluded`、`counts` で分類、転送、警告、除外理由、件数を照合する。
 終了 0 でも警告は残り得る。
+`unsupported-list-numbering` は降順、項目ごとの番号指定、対応範囲外の開始番号がある場合に記録する。
+元の番号と表示順を確認する。
 `heading-id-not-preserved` は見出しの元の `id` が失われたことを示す。
 `unverified-fragment` は移行対象へのリンクに `#節` などのフラグメントがある場合に記録する。
 警告の投稿 ID から原文を開き、復元後の HTML でリンク先に対応する `id` があるか確認する。

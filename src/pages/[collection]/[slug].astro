@@ -71,7 +71,9 @@ const seo = entry
         {"featured_image" in entry.data && entry.data.featured_image && (
           <Image image={entry.data.featured_image} />
         )}
-        <PortableText value={entry.data.content} />
+        <div data-entry-body>
+          <PortableText value={entry.data.content} />
+        </div>
         {entry.data.terms?.category?.map((t) => (
           <a href={`/category/${encodeURIComponent(t.slug)}/`}>{t.label}</a>
         ))}

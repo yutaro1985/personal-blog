@@ -13,7 +13,7 @@ import {
   headings,
 } from "./classic.mjs";
 import { convert } from "../scripts/lib/migration.mjs";
-import { load } from "../scripts/lib/load.mjs";
+import { load, verifyBody } from "../scripts/lib/load.mjs";
 
 const png = readFileSync("tests/fixtures/probe.png");
 const [article, page] = paths;
@@ -49,8 +49,9 @@ export async function prepareClassic(db, work, state, seed) {
     db.prepare("SELECT id FROM ec_posts WHERE slug='classic'").get().id,
     row.id,
   );
+  return plan.entries;
 }
-export async function verifyClassic(origin, db) {
+export async function verifyClassic(origin, db, entries) {
   const restored = db
     .prepare("SELECT slug,status FROM ec_posts WHERE slug LIKE 'classic%'")
     .all();
@@ -103,6 +104,7 @@ export async function verifyClassic(origin, db) {
       to,
     );
   const steps = await text("/posts/caf%C3%A9");
+  verifyBody(entries.find((e) => e.sourceId === "48").data.content, steps);
   const sitemap = await text("/sitemap-posts.xml");
   for (const [alias, canonical] of [
     ["/posts/%63lassic", article.to],
@@ -143,6 +145,19 @@ export async function verifyClassic(origin, db) {
   );
   const guide = await text(page.to);
   checkPage(guide);
+  const expected = entries.find((e) => e.sourceId === page.id).data.content;
+  verifyBody(expected, guide);
+  for (const damaged of [
+    guide.replace("First", ""),
+    guide.replace("https://example.invalid/note", "/wrong"),
+    guide.replaceAll('src="' + media + '"', 'src="/wrong.png"'),
+    guide.replace(/First|Second/g, (word) =>
+      word === "First" ? "Second" : "First",
+    ),
+  ]) {
+    assert.notEqual(damaged, guide);
+    assert.throws(() => verifyBody(expected, damaged), /article body/);
+  }
   const content = guide.match(/<article\b[\s\S]*?<\/article>/)[0];
   const markup = content.replace(/<([^ >]+)[^>]*>/g, "<$1>");
   assert.ok(markup.includes("<code>  first</code>"));

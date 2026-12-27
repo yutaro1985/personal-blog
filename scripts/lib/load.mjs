@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash } from "node:crypto";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { parseFragment } from "parse5";
 import schema from "../../seed/seed.json" with { type: "json" };
 
 export async function load(plan, { db, work, state, seed }) {
@@ -102,6 +103,74 @@ export async function load(plan, { db, work, state, seed }) {
   assert.equal(db.prepare("SELECT count(*) n FROM users").get().n, 0);
 }
 
+function* plannedParts(nodes, defs = []) {
+  for (const node of nodes) {
+    const href =
+      node.link ?? defs.find((d) => node.marks?.includes(d._key))?.href;
+    if (href) yield ["link", href];
+    if (node._type === "span") yield node.text;
+    else if (node._type === "image") {
+      yield ["image", node.asset.url, node.alt];
+    } else if (node._type === "code") yield ["code", node.code];
+    else if (node._type === "table") {
+      for (const row of node.rows)
+        for (const cell of row.cells) yield* plannedParts(cell.content);
+    } else yield* plannedParts(node.children, node.markDefs);
+    if (href) yield ["end-link"];
+    if (node.caption) yield node.caption;
+  }
+}
+
+function* renderedParts(nodes) {
+  for (const node of nodes) {
+    const attr = (name) => node.attrs?.find((a) => a.name === name)?.value;
+    if (node.nodeName === "#text") yield node.value;
+    else if (node.tagName === "br") yield "\n";
+    else if (node.tagName === "img") yield ["image", attr("src"), attr("alt")];
+    else if (node.tagName === "pre")
+      yield ["code", [...renderedParts(node.childNodes)].join("")];
+    else if (node.childNodes) {
+      if (node.tagName === "a") yield ["link", attr("href")];
+      yield* renderedParts(node.childNodes);
+      if (node.tagName === "a") yield ["end-link"];
+    }
+  }
+}
+
+function sequence(parts) {
+  const result = [];
+  for (const part of parts) {
+    if (typeof part === "string" && typeof result.at(-1) === "string")
+      result[result.length - 1] += part;
+    else result.push(part);
+  }
+  return result
+    .map((part) =>
+      typeof part === "string" ? part.replace(/[ \t\r\n]+/g, " ").trim() : part,
+    )
+    .filter(Boolean);
+}
+
+export function verifyBody(content, html) {
+  const bodies = [];
+  function find(node) {
+    if (node.tagName === "article")
+      bodies.push(
+        ...node.childNodes.filter((c) =>
+          c.attrs?.some((a) => a.name === "data-entry-body"),
+        ),
+      );
+    else for (const child of node.childNodes ?? []) find(child);
+  }
+  find(parseFragment(html));
+  assert.equal(bodies.length, 1, "Expected one article body");
+  assert.deepEqual(
+    sequence(renderedParts(bodies[0].childNodes)),
+    sequence(plannedParts(content)),
+    "Restored article body differs from the migration plan",
+  );
+}
+
 export async function verify(plan, origin, db) {
   async function get(path, status = 200) {
     const url = new URL(path, origin);
@@ -140,6 +209,7 @@ export async function verify(plan, origin, db) {
         html.includes('rel="canonical" href="' + origin + entry.to + '"'),
       );
       assert.ok(html.includes(entry.published));
+      verifyBody(entry.data.content, html);
       assert.doesNotMatch(html, /<img\b[^>]*\bsrc="(?:https?:)?\/\//i);
     }
   }

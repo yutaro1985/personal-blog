@@ -241,7 +241,7 @@ try {
   }
   await stop();
   reset();
-  await prepareClassic(db, work, state, seed);
+  const entries = await prepareClassic(db, work, state, seed);
   db.close();
   db = undefined;
   const backup = join(work, "backup");
@@ -251,7 +251,7 @@ try {
   assert.deepEqual(await restore(backup, state), saved);
   db = new DatabaseSync(database);
   await start();
-  await verifyClassic(origin, db);
+  await verifyClassic(origin, db, entries);
 } finally {
   db?.close();
   await cleanup();

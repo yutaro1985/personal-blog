@@ -38,6 +38,7 @@ DB 本体、SQLite の journal・WAL・SHM、`.private/seed-uploads` とそれ�
 - `scripts/lib/isolated.mjs` は CLI の build とページ送り試験が使う。実行ごとに空の一時領域を作り、127.0.0.1 の子プロセス、単一の D1、公式 seed の実行を管理する。終了時に自身のサーバーを停止し、専用領域を削除する。
 - `scripts/lib/load.mjs` は CLI の build と `tests/classic-http.mjs` が使う。専用の D1 と R2 に限り、原本のバイト列、公開対象、分類、日時、SEO、転送を投入する。利用者のいる DB、再投入後の ID や状態の差、ハッシュ不一致を拒否する。CLI は復元後に件数、日時、HTTP、画像を照合する。合成 HTTP 試験では編集と公開切替も確認する。既存 DB の更新や認証操作には使わない。
 - `load.mjs` は転送表にある旧パスの 301 と Location を検査する。転送表にない旧パスには直接 GET し、200 を確認する。
+- `load.mjs` は復元した各記事と固定ページの `data-entry-body` を解析し、変換計画と照合する。`tests/classic-http.mjs` では本文の欠落、リンク先と画像の変更、順序の入れ替えで検査が失敗することを確認する。
 - `tests/classic-http.mjs` は専用の一時領域に合成の共有画像を作る。復元後に旧パスの転送先、見出しと節リンク、段落やコードを含むリスト構造、空の alt、除外時の画像説明、固定ページのアイキャッチと共有画像を照合する。
 
 検証用データだけを `seed/` と `tests/fixtures/` に保存する。  
