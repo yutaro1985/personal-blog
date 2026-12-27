@@ -1,4 +1,4 @@
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { lstat, readFile, mkdir, writeFile } from "node:fs/promises";
 import { inventory } from "./lib/inventory.mjs";
 
 try {
@@ -7,6 +7,8 @@ try {
     throw new Error("Usage: npm run inventory -- /path/to/export.xml");
   const report = inventory(await readFile(input, "utf8"));
   await mkdir(".private", { recursive: true, mode: 0o700 });
+  if (!(await lstat(".private")).isDirectory())
+    throw new Error("Invalid private directory");
   await writeFile(
     ".private/inventory.json",
     JSON.stringify(report, null, 2) + "\n",

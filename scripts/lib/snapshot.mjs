@@ -9,6 +9,20 @@ import {
 import { join, relative, resolve, dirname } from "node:path";
 import { createHash } from "node:crypto";
 
+async function createOutput(source, dest) {
+  const out = resolve(dest);
+  const root = await lstat(source);
+  if (!root.isDirectory()) throw new Error("Expected a source directory");
+  for (let dir = dirname(out); dir !== dirname(dir); dir = dirname(dir)) {
+    const parent = await lstat(dir);
+    if (parent.isSymbolicLink()) throw new Error("Snapshot refuses symlinks");
+    if (parent.dev === root.dev && parent.ino === root.ino)
+      throw new Error("Output must be outside source");
+  }
+  await mkdir(out, { mode: 0o700 });
+  return out;
+}
+
 async function hashes(root) {
   const result = Object.create(null);
   async function visit(path) {
@@ -37,14 +51,11 @@ async function copyChecked(source, dest, expected) {
 }
 /** Caller must stop all writers; this copies emulator files, not a live database. */
 export async function snapshot(source, dest, metadata = {}) {
-  const src = resolve(source),
-    out = resolve(dest);
-  if (out === src || out.startsWith(src + "/"))
-    throw new Error("Backup must be outside source");
+  const src = resolve(source);
   const files = await hashes(src);
   if (!Object.keys(files).length)
     throw new Error("Empty state cannot be a backup");
-  await mkdir(out, { mode: 0o700 }); // exclusive, never overwrite
+  const out = await createOutput(src, dest);
   await mkdir(join(out, "state"), { mode: 0o700 });
   await copyChecked(src, join(out, "state"), files);
   await writeFile(
@@ -65,10 +76,11 @@ export async function restore(backup, dest) {
   const actual = await hashes(join(backup, "state"));
   if (
     manifest.version !== 1 ||
+    !Object.keys(actual).length ||
     JSON.stringify(actual) !== JSON.stringify(manifest.files)
   )
     throw new Error("Backup integrity mismatch");
-  await mkdir(dest, { mode: 0o700 }); // new directory only, never replace current state
-  await copyChecked(join(backup, "state"), dest, actual);
+  const out = await createOutput(backup, dest);
+  await copyChecked(join(backup, "state"), out, actual);
   return { files: Object.keys(actual).length };
 }
