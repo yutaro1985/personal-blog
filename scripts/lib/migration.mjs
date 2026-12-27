@@ -146,7 +146,14 @@ export async function convert(xml, options) {
       const asset = await image(raw, base, true);
       if (asset !== false) return asset?.url;
       if (url.origin === options.origin) {
-        const target = sources.get(pathKey(url));
+        let target;
+        try {
+          target = sources.get(pathKey(url));
+        } catch (error) {
+          if (!(error instanceof URIError)) throw error;
+          warn("invalid-link-encoding", url.href);
+          return url.href;
+        }
         if (target) {
           if (url.hash) warn("unverified-fragment");
           return target.to + url.search + url.hash;

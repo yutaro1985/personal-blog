@@ -140,13 +140,16 @@ export function imageIndex(
       return;
     }
     const record = aliases.get(key(url));
+    if (
+      link &&
+      !/\.(png|gif|webp|jpe?g|avif|svg)$/i.test(record?.path ?? url.pathname)
+    )
+      return false;
     if (!record) {
-      if (link && !/\.(png|gif|webp|jpe?g|avif|svg)$/i.test(url.pathname))
-        return false;
       warn("unmapped-image", url.href);
-      return;
+      return link ? { url: url.href } : undefined;
     }
-    const { root, path, alt, caption } = record;
+    const { root, path, alt = "", caption = "" } = record;
     const id = hash("sha256", JSON.stringify([resolve(root), path]));
     if (!assets.has(id)) {
       const file = localFile(root, path);
@@ -177,8 +180,8 @@ export function imageIndex(
         id,
         file,
         filename,
-        alt: alt ?? "",
-        caption: caption ?? "",
+        alt,
+        caption,
         width,
         height,
         mime: "image/" + format,
@@ -187,7 +190,10 @@ export function imageIndex(
         url: "/_emdash/api/media/file/" + filename,
       });
     }
-    return assets.get(id);
+    const asset = assets.get(id);
+    asset.alt ||= alt;
+    asset.caption ||= caption;
+    return { ...asset, alt, caption };
   }
   return { image, byId, assets };
 }

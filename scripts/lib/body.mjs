@@ -49,6 +49,17 @@ export async function body(html, { link, image, warn }) {
     }
     current.children.push({ _type: "span", _key: key(), text: value, marks });
   }
+  function separate() {
+    if (!current.listItem) return flush();
+    const last = current.children.at(-1);
+    if (
+      last &&
+      last._type !== "@list" &&
+      !last.text?.endsWith("\n") &&
+      current.children.some((c) => c._type === "image" || c.text?.trim())
+    )
+      span("\n");
+  }
   async function walk(n, ctx = {}) {
     const tag = n.tagName;
     const visit = async (context = ctx) => {
@@ -69,9 +80,9 @@ export async function body(html, { link, image, warn }) {
         const pair = JSON.stringify([value, href]);
         if (href && seen.has(pair)) return;
         if (href) seen.add(pair);
-        flush();
+        separate();
         span(value, { href });
-        flush();
+        separate();
       }
       const src = await link(attr(n, "src"));
       emit(attr(n, "title") || src || "iframe", src);
@@ -184,23 +195,21 @@ export async function body(html, { link, image, warn }) {
         return;
       }
     }
+    if (current.listItem && /^h[1-6]$/.test(tag)) {
+      const parent = current;
+      current = block(tag);
+      await visit();
+      parent.children.push(current);
+      current = parent;
+      return;
+    }
     if (
       current.listItem &&
-      /^(p|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
+      /^(p|hr|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
         tag,
       )
     ) {
       if (tag === "table") warn("linearized-table");
-      const separate = () => {
-        const last = current.children.at(-1);
-        if (
-          last &&
-          last._type !== "@list" &&
-          !last.text?.endsWith("\n") &&
-          current.children.some((c) => c._type === "image" || c.text?.trim())
-        )
-          span("\n");
-      };
       separate();
       await visit();
       if (tag !== "p") separate();
@@ -218,6 +227,10 @@ export async function body(html, { link, image, warn }) {
       function complex(el) {
         return (
           /^(a|img|noscript|pre|iframe|caption)$/.test(el.tagName) ||
+          (/^(td|th)$/.test(el.tagName) &&
+            el.attrs.some(
+              (a) => /^(rowspan|colspan)$/.test(a.name) && a.value !== "1",
+            )) ||
           (el !== n && el.tagName === "table") ||
           children(el).some(complex)
         );
@@ -288,13 +301,16 @@ export async function body(html, { link, image, warn }) {
         tag,
       )
     ) {
-      flush(block(/^h[1-6]$|^blockquote$/.test(tag) ? tag : "normal"));
+      const quote = tag === "blockquote" || (tag === "p" && ctx.quote);
+      flush(
+        block(quote ? "blockquote" : /^h[1-6]$/.test(tag) ? tag : "normal"),
+      );
       if (tag === "li")
         Object.assign(current, {
           listItem: ctx.listItem ?? "bullet",
           level: ctx.level ?? 1,
         });
-      await visit();
+      await visit(tag === "blockquote" ? { ...ctx, quote: true } : ctx);
       flush();
       return;
     }
