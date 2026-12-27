@@ -133,7 +133,10 @@ export const withSections = revised.replace(
 <wp:post_date_gmt>2026-01-01 00:00:00</wp:post_date_gmt><wp:post_modified_gmt>2026-01-02 00:00:00</wp:post_modified_gmt>
 <content:encoded><![CDATA[<a href="#節">手順へ</a><h2 id="節">実行方法</h2>
 <ol><li>開始<pre>  a &lt; b
-    <a href="/a+b/">参照</a></pre>終了</li><li>次</li></ol>]]></content:encoded>
+    <a href="/a+b/">参照</a></pre>終了</li><li>次</li></ol>
+<ul><li>冒頭<iframe src="https://example.invalid/frame" title="資料">説明</iframe>続き</li>
+<li>前<h3>小見出し</h3>中<hr>後</li></ul>
+<blockquote><p>引用甲</p><p>引用乙</p></blockquote><p>引用外</p>]]></content:encoded>
 </item></channel>`,
 );
 export const revisedOptions = {

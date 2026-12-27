@@ -323,12 +323,119 @@ test("keep original path spellings for exact redirects", async () => {
 test("list code, its link and the continuation belong to one step", async () => {
   const { entries } = await convert(withSections, revisedOptions);
   const { content } = entries.find((e) => e.sourceId === "48").data;
-  const items = content.filter((b) => b.listItem);
+  const items = content.filter((b) => b.listItem === "number");
   assert.deepEqual(
     items.map((b) => b.children.map((c) => c.code ?? c.text)),
     [["開始", "  a < b\n    参照", "参照", "終了"], ["次"]],
   );
   assert.equal(items[0].markDefs[0].href, "/pages/wxr-guide");
+});
+test("list frames, headings and rules do not end their parent item", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const { content } = entries.find((e) => e.sourceId === "48").data;
+  const items = content.filter((b) => b.listItem === "bullet");
+  assert.deepEqual(
+    items.map((b) =>
+      b.children.map((c) => c.text ?? c.children[0].text).join(""),
+    ),
+    ["冒頭\n資料\n説明\n続き", "前小見出し中\n後"],
+  );
+});
+test("paragraphs inside a quotation keep their style", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const { content } = entries.find((e) => e.sourceId === "48").data;
+  assert.deepEqual(
+    content.slice(-3).map((b) => b.style),
+    ["blockquote", "blockquote", "normal"],
+  );
+});
+for (const attribute of ["rowspan", "colspan"]) {
+  test(`linearize tables with ${attribute} instead of changing cell positions`, async () => {
+    const { entries, warnings } = await convert(
+      xml.replace("<td>", `<td ${attribute}="2">`),
+      options,
+    );
+    assert.ok(warnings.some((w) => w.reason === "linearized-table"));
+    const content = entries[0].data.content;
+    assert.ok(!content.some((b) => b._type === "table"));
+    assert.match(JSON.stringify(content), /項目.*青い図形/);
+  });
+}
+test("a shared binary keeps each reference's alt and caption in either order", async () => {
+  const attached = '<img src="/uploads/probe.png">';
+  const mapped = `<img src="${external}">`;
+  for (const pair of [
+    [mapped, attached],
+    [attached, mapped],
+  ]) {
+    const { entries, media } = await convert(
+      xml.replace(/<img [^>]+>/, pair.join("")),
+      {
+        ...options,
+        external: options.uploads,
+        images: { [external]: "probe.png" },
+      },
+    );
+    assert.equal(media.length, 1);
+    const images = entries[0].data.content.filter((b) => b._type === "image");
+    assert.deepEqual(
+      images.map((i) => [i.alt, i.caption]),
+      pair.map((i) => (i === attached ? ["青い長方形", "図の説明"] : ["", ""])),
+    );
+    assert.equal(media[0].alt, "青い長方形");
+    assert.equal(media[0].caption, "図の説明");
+  }
+});
+test("retain a PDF attachment link without opening it as an image", async (t) => {
+  const uploads = temporary(t);
+  copyFileSync("tests/fixtures/probe.png", join(uploads, "probe.png"));
+  writeFileSync(join(uploads, "manual.pdf"), "%PDF-1.4\n%%EOF\n");
+  const input = xml
+    .replace(
+      "</channel>",
+      `<item><wp:post_id>49</wp:post_id><wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status><wp:attachment_url>https://fixture.invalid/uploads/manual.pdf</wp:attachment_url></item></channel>`,
+    )
+    .replace(
+      "<h2>",
+      '<a href="/uploads/manual.pdf">手引き</a><a href="/uploads/probe.png">画像</a><h2>',
+    );
+  const { entries, media } = await convert(input, { ...options, uploads });
+  assert.deepEqual(
+    entries[0].data.content[0].markDefs.map((m) => m.href),
+    [options.origin + "/uploads/manual.pdf", media[0].url],
+  );
+});
+test("keep safe unmapped image links but honor explicit exclusions", async () => {
+  const input = xml.replace(
+    "<h2>",
+    `<a href="${external}">原寸</a><a href="${missing}">除外</a><h2>`,
+  );
+  const { entries, warnings } = await convert(input, {
+    ...options,
+    exclude: [missing],
+  });
+  assert.deepEqual(
+    entries[0].data.content[0].markDefs.map((m) => m.href),
+    [external],
+  );
+  assert.deepEqual(
+    warnings.map((w) => w.reason),
+    ["unmapped-image", "excluded-image"],
+  );
+});
+test("malformed escapes only warn for body links, never for source routes", async () => {
+  const input = xml.replace("<h2>", '<a href="/100%">資料</a><h2>');
+  const { entries, warnings } = await convert(input, options);
+  assert.equal(
+    entries[0].data.content[0].markDefs[0].href,
+    options.origin + "/100%",
+  );
+  assert.equal(warnings[0].reason, "invalid-link-encoding");
+  await assert.rejects(
+    convert(xml.replace("旧記録", "100%"), options),
+    URIError,
+  );
 });
 test("warn about lost heading IDs and internal fragments without logging them", async () => {
   const { warnings } = await convert(withSections, revisedOptions);

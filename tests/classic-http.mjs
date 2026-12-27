@@ -113,6 +113,14 @@ export async function verifyClassic(origin, db) {
     steps.match(/<ol\b[\s\S]*?<\/ol>/)?.[0].replace(/<([^ >]+)[^>]*>/g, "<$1>"),
     "<ol><li>開始<div><pre><code>  a &lt; b\n    参照</code></pre></div><a>参照</a>終了</li><li>次</li></ol>",
   );
+  assert.equal(
+    steps.match(/<ul\b[\s\S]*?<\/ul>/)?.[0].replace(/<([^ >]+)[^>]*>/g, "<$1>"),
+    "<ul><li>冒頭<br><a>資料</a><br>説明<br>続き</li><li>前<h3>小見出し</h3>中<br>後</li></ul>",
+  );
+  assert.match(
+    steps,
+    /<blockquote\b[^>]*>[\s\S]*?引用甲[\s\S]*?引用乙[\s\S]*?<\/blockquote>\s*<p\b[^>]*>引用外<\/p>/,
+  );
   const guide = await text(page.to);
   checkPage(guide);
   const social =
