@@ -103,6 +103,20 @@ export async function verifyClassic(origin, db) {
       to,
     );
   const steps = await text("/posts/caf%C3%A9");
+  const sitemap = await text("/sitemap-posts.xml");
+  for (const [alias, canonical] of [
+    ["/posts/%63lassic", article.to],
+    ["/posts/caf%c3%a9", "/posts/caf%C3%A9"],
+  ]) {
+    assert.ok(
+      (await text(alias)).includes(
+        'rel="canonical" href="' + origin + canonical + '"',
+      ),
+    );
+    assert.ok(sitemap.includes("<loc>" + origin + canonical + "</loc>"));
+  }
+  assert.match(steps, /href="\/category\/qa\/">Q&amp;A<\/a>/);
+  assert.match(await text("/category/qa/"), /<h1[^>]*>Q&amp;A<\/h1>/);
   assert.ok(
     steps.includes('rel="canonical" href="' + origin + '/posts/caf%C3%A9"'),
   );
@@ -129,6 +143,35 @@ export async function verifyClassic(origin, db) {
   );
   const guide = await text(page.to);
   checkPage(guide);
+  const content = guide.match(/<article\b[\s\S]*?<\/article>/)[0];
+  const markup = content.replace(/<([^ >]+)[^>]*>/g, "<$1>");
+  assert.ok(markup.includes("<code>  first</code>"));
+  assert.ok(markup.includes("<code>\n second</code>"));
+  assert.match(
+    markup,
+    /<h2>前<figure><img>.*?<\/figure>後<\/h2><h3><figure><img>.*?<\/figure><\/h3>/,
+  );
+  assert.ok(content.includes('href="/pages/wxr-guide"'));
+  assert.ok(content.includes('href="https://example.invalid/view"'));
+  assert.ok(content.includes('href="https://example.invalid/note"'));
+  assert.equal(markup.split("挿絵").length, 2);
+  assert.equal(markup.split("図の説明").length, 3);
+  assert.equal(markup.split("<strong>今の</strong><a>解説</a>").length, 2);
+  assert.ok(
+    markup.includes("<li>Alpha<br>Beta</li><li>甲<br><em>乙</em></li>"),
+  );
+  assert.ok(markup.includes("<p>First</p><p>Second</p>"));
+  assert.ok(markup.includes("<li>Left</li><li>Right</li>"));
+  assert.match(
+    content,
+    /<ol\b[^>]*start="5"[^>]*><li>五<\/li><li>六<ol\b[^>]*start="3"[^>]*><li>三<\/li><\/ol>補足<\/li><\/ol><ol><li>一<\/li><\/ol>/,
+  );
+  assert.match(
+    markup,
+    /<blockquote>[^]*?本文[^]*?出典[^]*?追記[^]*?<\/blockquote><p>引用外<\/p>/,
+  );
+  assert.ok(content.includes('href="mailto:author@example.invalid"'));
+  assert.ok(content.includes('href="tel:+81300000000"'));
   const social =
     "/_emdash/api/media/file/" +
     db.prepare("SELECT storage_key FROM media WHERE width=32").get()

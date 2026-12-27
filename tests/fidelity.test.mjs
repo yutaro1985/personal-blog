@@ -300,13 +300,78 @@ test("explicit uploads base covers absent attachment URL and query-specific mapp
   });
   assert.equal(media.length, 1);
   assert.equal(entries[0].data.featured_image, media[0].url);
-  assert.equal(entries[0].data.content[0].code, "\n  first");
+  assert.equal(entries[0].data.content[0].code, "  first");
   assert.deepEqual(
     warnings.map((w) => w.reason),
     ["unmapped-image"],
   );
 });
 
+test("flag numbering that the standard renderer cannot express", async () => {
+  for (const list of [
+    "<ol reversed><li>降順</li></ol>",
+    '<ol><li value="8">指定</li></ol>',
+    '<ol start="0"><li>零</li></ol>',
+    '<ol start="2147483648"><li>範囲外</li></ol>',
+  ]) {
+    const { warnings } = await convert(
+      xml.replace("<h2>", list + "<h2>"),
+      options,
+    );
+    assert.ok(
+      warnings.some(
+        (w) => w.id === "41" && w.reason === "unsupported-list-numbering",
+      ),
+      list,
+    );
+  }
+});
+
+test("safe contact links bypass image lookup and named anchors need no destination", async () => {
+  const { entries, warnings } = await convert(
+    xml.replace(
+      "<h2>",
+      `<p><a name="s"></a><a href="">空</a><a href="mailto:test@example.invalid?subject=sample">手紙</a><a href="tel:+12345">電話</a></p><h2>`,
+    ),
+    options,
+  );
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(
+    entries[0].data.content[0].markDefs.map((m) => m.href),
+    ["mailto:test@example.invalid?subject=sample", "tel:+12345"],
+  );
+});
+test("reject unsafe contact destinations without logging them", async () => {
+  for (const url of [
+    "mailto:test@example.invalid%0d%0aBcc:other",
+    "tel:%0A123",
+    "mailto://user:pass@example.invalid",
+    "javascript:alert(1)",
+    "data:text/html,test",
+  ]) {
+    const { entries, warnings } = await convert(
+      xml.replace("<h2>", `<p><a href="${url}">危険</a></p><h2>`),
+      options,
+    );
+    assert.deepEqual(
+      warnings.map((w) => w.reason),
+      ["unsafe-link"],
+    );
+    assert.equal(entries[0].data.content[0].markDefs.length, 0);
+    assert.ok(!JSON.stringify(warnings).includes(url));
+  }
+});
+
+test("compare and store decoded labels for the same taxonomy slug", async () => {
+  const { terms } = await convert(
+    xml.replace(
+      ">技術</category>",
+      '><![CDATA[Q&amp;A]]></category><category domain="category" nicename="tech">Q&amp;A</category>',
+    ),
+    options,
+  );
+  assert.deepEqual(terms.category, [{ slug: "tech", label: "Q&A" }]);
+});
 test("keep original path spellings for exact redirects", async () => {
   const plan = await convert(revised, revisedOptions);
   assert.deepEqual(

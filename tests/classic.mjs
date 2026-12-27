@@ -126,11 +126,28 @@ export const revised = sample
 <figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>
 <figure><img src="https://cdn.invalid/unknown.png?sig=hidden"><figcaption>未対応の図の説明</figcaption></figure>`,
   );
-export const withSections = revised.replace(
-  "</channel>",
-  `<item><title>手順書</title><link>https://fixture.invalid/posts/cafe%CC%81</link>
+export const withSections = revised
+  .replace(
+    "青い図形は横幅80ピクセルです。</p>",
+    `青い図形は横幅80ピクセルです。</p>
+<pre>
+  first</pre><pre>
+
+ second</pre><h2>前<img src="/uploads/probe.png">後</h2><h3><img src="/uploads/probe.png" alt="単独"></h3>
+<figure><a href="/a+b/"><img src="/uploads/probe.png"></a><figcaption>挿絵</figcaption></figure>
+<figure><a href="https://example.invalid/view"><img src="/uploads/probe.png"></a><figcaption><strong>今の</strong><a href="https://example.invalid/note">解説</a></figcaption></figure>
+<ul><li><p>Alpha</p>Beta</li><li><p>甲</p><em>乙</em></li></ul>
+<table><tr><td><p>First</p><p>Second</p></td><td><ul><li>Left</li><li>Right</li></ul></td></tr></table>
+<ol start="5"><li>五</li><li>六<ol start="3"><li>三</li></ol>補足</li></ol><ol><li>一</li></ol>
+<blockquote><p>本文</p><cite>出典</cite><div>追記</div></blockquote><p>引用外</p>
+<a href="mailto:author@example.invalid">メール</a><a href="tel:+81300000000">電話</a><a name="s"></a>`,
+  )
+  .replace(
+    "</channel>",
+    `<item><title>手順書</title><link>https://fixture.invalid/posts/cafe%CC%81</link>
 <wp:post_id>48</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>café</wp:post_name><wp:status>publish</wp:status>
 <wp:post_date_gmt>2026-01-01 00:00:00</wp:post_date_gmt><wp:post_modified_gmt>2026-01-02 00:00:00</wp:post_modified_gmt>
+<category domain="category" nicename="qa"><![CDATA[Q&amp;A]]></category>
 <content:encoded><![CDATA[<a href="#節">手順へ</a><h2 id="節">実行方法</h2>
 <ol><li>開始<pre>  a &lt; b
     <a href="/a+b/">参照</a></pre>終了</li><li>次</li></ol>
@@ -139,7 +156,7 @@ export const withSections = revised.replace(
 <ol><li>前<pre>x</pre><h3>図<img src="/uploads/probe.png">解説</h3>後</li><li>次</li></ol>
 <blockquote><p>引用甲</p><p>引用乙</p></blockquote><p>引用外</p>]]></content:encoded>
 </item></channel>`,
-);
+  );
 export const revisedOptions = {
   origin: "https://fixture.invalid",
   uploads: "tests/fixtures",
