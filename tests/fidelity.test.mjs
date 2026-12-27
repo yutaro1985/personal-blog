@@ -338,6 +338,24 @@ test("keep nested and shared captions in source order, including missing images"
   );
 });
 
+test("separate figure fallback text from both sides of a list item", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const blocks = entries.find((e) => e.sourceId === "43").data.content;
+  const items = blocks.filter((b) => b.listItem && b.children[0].text === "前");
+  assert.deepEqual(
+    items.map((b) => [
+      b.listItem,
+      b.level,
+      b.children.map((c) => c.text ?? [c._type, c.caption]),
+    ]),
+    [
+      ["bullet", 1, ["前", "\n", "代替", ["image", ""], "集合", "\n", "後"]],
+      ["bullet", 1, ["前", "\n", "集合", ["image", ""], "代替", "\n", "後"]],
+      ["bullet", 1, ["前", "\n", "代替", "\n", "個別説明", "\n", "後"]],
+    ],
+  );
+});
+
 test("keep whitespace code and omit only code with no rendered characters", async () => {
   const { entries } = await convert(withSections, revisedOptions);
   const blocks = entries.find((e) => e.sourceId === "43").data.content;
