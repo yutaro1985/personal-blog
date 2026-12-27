@@ -41,7 +41,10 @@ function routes(records, { origin, slugs = {} }) {
     assert.ok(!sources.has(from) && !destinations.has(to), "duplicate route");
     sources.set(from, { name, to });
     destinations.add(to);
-    if (from !== to) {
+    if (
+      decodeURIComponent(url.pathname).replace(/\/$/, "") !==
+      decodeURIComponent(to)
+    ) {
       const source = url.pathname.replace(/%[a-f0-9]{2}/gi, (part) =>
         part.toUpperCase(),
       );
@@ -54,8 +57,8 @@ function routes(records, { origin, slugs = {} }) {
         });
     }
   }
-  for (const { destination } of redirects)
-    assert.ok(!sources.has(destination), "chain or loop");
+  for (const [from, { to }] of sources)
+    assert.ok(from === to || !sources.has(to), "chain or loop");
   return { sources, redirects };
 }
 function date(value) {
@@ -144,7 +147,10 @@ export async function convert(xml, options) {
       if (asset !== false) return asset?.url;
       if (url.origin === options.origin) {
         const target = sources.get(pathKey(url));
-        if (target) return target.to + url.search + url.hash;
+        if (target) {
+          if (url.hash) warn("unverified-fragment");
+          return target.to + url.search + url.hash;
+        }
         warn("unknown-link", url.href);
       }
       return url.href;

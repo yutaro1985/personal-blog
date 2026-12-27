@@ -115,6 +115,7 @@ export async function verify(plan, origin, db) {
     assert.match(response.headers.get("x-robots-tag"), /noindex/);
     return response;
   }
+  const redirected = new Set(plan.redirects.map((r) => r.source));
   for (const collection of ["posts", "pages"]) {
     const entries = plan.entries.filter((e) => e.collection === collection);
     assert.equal(
@@ -133,6 +134,8 @@ export async function verify(plan, origin, db) {
       assert.equal(row.published_at, entry.published);
       assert.equal(row.updated_at, entry.modified);
       const html = await (await get(entry.to)).text();
+      if (entry.from !== entry.to && !redirected.has(entry.from))
+        await get(entry.from);
       assert.ok(
         html.includes('rel="canonical" href="' + origin + entry.to + '"'),
       );

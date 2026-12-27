@@ -59,6 +59,7 @@ export async function body(html, { link, image, warn }) {
     if (/^(script|style|embed|object|svg|math|template|audio|video)$/.test(tag))
       return warn("discarded-" + tag);
     if (n.attrs.some((a) => /^on/i.test(a.name))) warn("discarded-event");
+    if (/^h[1-6]$/.test(tag) && attr(n, "id")) warn("heading-id-not-preserved");
     if (tag === "br") return span("\n", ctx);
     if (tag === "iframe") {
       const seen = new Set();
@@ -113,17 +114,21 @@ export async function body(html, { link, image, warn }) {
       return warn("iframe-as-link");
     }
     if (tag === "pre") {
-      flush();
+      if (!current.listItem) flush();
       const start = n.sourceCodeLocation?.startTag?.endOffset;
       const initial =
         start && /^\r?\n/.test(html.slice(start, start + 2)) ? "\n" : "";
-      out.push({ _key: key(), _type: "code", code: initial + text(n) });
+      (current.listItem ? current.children : out).push({
+        _key: key(),
+        _type: "code",
+        code: initial + text(n),
+      });
       async function links(el) {
         if (el.tagName === "a") {
           const href = await link(attr(el, "href"));
           if (href) {
             span(text(el) || href, { href });
-            flush();
+            if (!current.listItem) flush();
           }
         }
         for (const child of children(el)) await links(child);
