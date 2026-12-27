@@ -126,6 +126,16 @@ export const revised = sample
 <figure><img src="https://cdn.invalid/drop%2f.png?sig=hidden#view"><figcaption>除外した図の説明</figcaption></figure>
 <figure><img src="https://cdn.invalid/unknown.png?sig=hidden"><figcaption>未対応の図の説明</figcaption></figure>`,
   );
+export const withSections = revised.replace(
+  "</channel>",
+  `<item><title>手順書</title><link>https://fixture.invalid/posts/cafe%CC%81</link>
+<wp:post_id>48</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>café</wp:post_name><wp:status>publish</wp:status>
+<wp:post_date_gmt>2026-01-01 00:00:00</wp:post_date_gmt><wp:post_modified_gmt>2026-01-02 00:00:00</wp:post_modified_gmt>
+<content:encoded><![CDATA[<a href="#節">手順へ</a><h2 id="節">実行方法</h2>
+<ol><li>開始<pre>  a &lt; b
+    <a href="/a+b/">参照</a></pre>終了</li><li>次</li></ol>]]></content:encoded>
+</item></channel>`,
+);
 export const revisedOptions = {
   origin: "https://fixture.invalid",
   uploads: "tests/fixtures",

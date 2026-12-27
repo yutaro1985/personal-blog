@@ -17,6 +17,7 @@ import {
   sample,
   headings,
   revised,
+  withSections,
   revisedOptions,
   share,
   oldArticle,
@@ -318,6 +319,39 @@ test("keep original path spellings for exact redirects", async () => {
         (r) => r.source === entry.from && r.destination === entry.to,
       ),
     );
+});
+test("list code, its link and the continuation belong to one step", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const { content } = entries.find((e) => e.sourceId === "48").data;
+  const items = content.filter((b) => b.listItem);
+  assert.deepEqual(
+    items.map((b) => b.children.map((c) => c.code ?? c.text)),
+    [["開始", "  a < b\n    参照", "参照", "終了"], ["次"]],
+  );
+  assert.equal(items[0].markDefs[0].href, "/pages/wxr-guide");
+});
+test("warn about lost heading IDs and internal fragments without logging them", async () => {
+  const { warnings } = await convert(withSections, revisedOptions);
+  const reasons = (id) =>
+    warnings.filter((w) => w.id === id).map((w) => w.reason);
+  assert.ok(reasons("48").includes("heading-id-not-preserved"));
+  assert.ok(reasons("48").includes("unverified-fragment"));
+  assert.ok(reasons("41").includes("unverified-fragment"));
+  assert.doesNotMatch(JSON.stringify(warnings), /節|%E7%AF%80|#note/);
+});
+test("redirect a decomposed legacy path without hiding NFC collisions", async () => {
+  const { redirects } = await convert(withSections, revisedOptions);
+  assert.equal(
+    redirects.find((r) => r.source === "/posts/cafe%CC%81")?.destination,
+    "/posts/caf%C3%A9",
+  );
+  await assert.rejects(
+    convert(
+      withSections.replace("/a+b/</link>", "/posts/caf%C3%A9</link>"),
+      revisedOptions,
+    ),
+    /duplicate route/,
+  );
 });
 test("paragraph lists retain nesting and use one marker per item", async () => {
   const { entries } = await convert(revised, revisedOptions);

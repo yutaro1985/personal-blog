@@ -6,7 +6,7 @@ import sharp from "sharp";
 import {
   paths,
   checkPage,
-  revised,
+  withSections,
   revisedOptions,
   oldArticle,
   share,
@@ -19,12 +19,17 @@ const png = readFileSync("tests/fixtures/probe.png");
 const [article, page] = paths;
 export async function prepareClassic(db, work, state, seed) {
   await sharp(png).resize(32, 18).png().toFile(join(work, "social.png"));
-  const plan = await convert(revised, {
+  const plan = await convert(withSections, {
     ...revisedOptions,
     external: work,
     images: { [share]: "social.png" },
   });
   assert.ok(plan.warnings.some((w) => w.reason === "unsafe-link"));
+  assert.ok(
+    plan.warnings.some(
+      (w) => w.id === "48" && w.reason === "heading-id-not-preserved",
+    ),
+  );
   await load(plan, { db, work, state, seed });
   const row = db
     .prepare("SELECT id,content FROM ec_posts WHERE slug='classic'")
@@ -84,6 +89,7 @@ export async function verifyClassic(origin, db) {
     [article.from, article.to],
     ["/" + oldArticle + "/", article.to],
     ["/a+b/", page.to],
+    ["/posts/cafe%CC%81", "/posts/caf%C3%A9"],
   ]) {
     const redirect = await get(from, 301);
     assert.equal(
@@ -96,6 +102,17 @@ export async function verifyClassic(origin, db) {
       (await text(to)).includes('rel="canonical" href="' + origin + to + '"'),
       to,
     );
+  const steps = await text("/posts/caf%C3%A9");
+  assert.ok(
+    steps.includes('rel="canonical" href="' + origin + '/posts/caf%C3%A9"'),
+  );
+  assert.ok(steps.includes('href="/posts/caf%C3%A9#%E7%AF%80"'));
+  assert.match(steps, /<h2\b[^>]*>実行方法<\/h2>/);
+  assert.ok(steps.includes('href="/pages/wxr-guide"'));
+  assert.equal(
+    steps.match(/<ol\b[\s\S]*?<\/ol>/)?.[0].replace(/<([^ >]+)[^>]*>/g, "<$1>"),
+    "<ol><li>開始<div><pre><code>  a &lt; b\n    参照</code></pre></div><a>参照</a>終了</li><li>次</li></ol>",
+  );
   const guide = await text(page.to);
   checkPage(guide);
   const social =
