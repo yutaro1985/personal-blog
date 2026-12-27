@@ -1,5 +1,5 @@
 import { snapshot, restore } from "./lib/snapshot.mjs";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 const [command, destination, confirmation] = process.argv.slice(2);
@@ -31,6 +31,8 @@ if (
         throw new Error(
           "Backup requires a clean Git checkout; commit source changes first.",
         );
+    } else {
+      await mkdir(".private", { recursive: true, mode: 0o700 });
     }
     const result =
       command === "backup"

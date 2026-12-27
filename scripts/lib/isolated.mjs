@@ -44,7 +44,7 @@ export default { ...config, adapter: cloudflare({ imageService: "passthrough", p
   let log = "";
 
   async function stop() {
-    if (!child) return;
+    if (!child) return exited;
     const processToStop = child;
     child = undefined;
     if (!processToStop.pid) return exited;
