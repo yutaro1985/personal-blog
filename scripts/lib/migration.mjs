@@ -138,6 +138,20 @@ export async function convert(xml, options) {
     const base = new URL(item.url);
     const { name, to } = sources.get(pathKey(base));
     const link = async (raw) => {
+      if (!raw?.trim()) return;
+      if (/^(mailto|tel):/i.test(raw)) {
+        if (
+          !/[\\\x00-\x1f\x7f]|%(?:0[\da-f]|1[\da-f]|7f|5c)|^(?:mailto|tel):\//i.test(
+            raw,
+          ) &&
+          URL.canParse(raw)
+        ) {
+          const contact = new URL(raw);
+          if (contact.pathname.trim()) return contact.href;
+        }
+        warn("unsafe-link");
+        return;
+      }
       const url = web(raw, base);
       if (!url) {
         warn("unsafe-link");
@@ -196,13 +210,14 @@ export async function convert(xml, options) {
       image: share?.url ?? featured?.url,
     };
     const taxonomies = {};
-    for (const { taxonomy, slug: value, label } of item.categories) {
+    for (const { taxonomy, slug: value, label: rawLabel } of item.categories) {
       const kind = taxonomy === "post_tag" ? "tag" : taxonomy;
       if (!Object.hasOwn(terms, kind) || item.type !== "post") {
         warn("unsupported-taxonomy");
         continue;
       }
       const term = slug(value);
+      const label = plain(rawLabel);
       if (terms[kind].has(term)) assert.equal(terms[kind].get(term), label);
       terms[kind].set(term, label);
       const list = (taxonomies[kind] ??= []);

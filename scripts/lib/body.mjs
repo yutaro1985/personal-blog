@@ -2,6 +2,12 @@ import { parseFragment } from "parse5";
 
 const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
 const children = (node) => node.childNodes ?? [];
+function following(node) {
+  const siblings = children(node.parentNode);
+  return siblings
+    .slice(siblings.indexOf(node) + 1)
+    .find((c) => c.tagName || c.value?.trim());
+}
 function text(node, inspect) {
   if (node.nodeName === "#text") return node.value;
   if (node.tagName === "br") return "\n";
@@ -37,12 +43,17 @@ export async function body(html, { link, image, warn }) {
   let current = block();
   function flush(next = block()) {
     if (current.listItem && !current.children.length) span("");
-    if (current.listItem || current.children.some((c) => c.text.trim()))
+    if (
+      current.listItem ||
+      current.children.some((c) => c._type !== "span" || c.text.trim())
+    )
       out.push(current);
     current = next;
   }
-  function span(value, { href, marks = [] } = {}) {
+  function span(value, { href, marks = [], quote } = {}) {
     if (value == null) return;
+    if (quote && !current.listItem && current.style === "normal")
+      current.style = "blockquote";
     if (href) {
       const id = key();
       current.markDefs.push({ _key: id, _type: "link", href });
@@ -75,10 +86,10 @@ export async function body(html, { link, image, warn }) {
       return warn("discarded-" + tag);
     if (n.attrs.some((a) => /^on/i.test(a.name))) warn("discarded-event");
     checkHeading(n);
-    const inItem = current.listItem || ctx.itemHeading === current;
+    const embedded = current.listItem || /^h[1-6]$/.test(current.style);
     if (tag === "br") return span("\n", ctx);
     if (tag === "iframe") {
-      const boundary = inItem ? separate : flush;
+      const boundary = embedded ? separate : flush;
       const seen = new Set();
       function emit(label, href) {
         const value = label.trim() || href;
@@ -131,21 +142,18 @@ export async function body(html, { link, image, warn }) {
       return warn("iframe-as-link");
     }
     if (tag === "pre") {
-      if (!inItem) flush();
-      const start = n.sourceCodeLocation?.startTag?.endOffset;
-      const initial =
-        start && /^\r?\n/.test(html.slice(start, start + 2)) ? "\n" : "";
-      (inItem ? current.children : out).push({
+      if (!embedded) flush();
+      (embedded ? current.children : out).push({
         _key: key(),
         _type: "code",
-        code: initial + text(n),
+        code: text(n),
       });
       async function links(el) {
         if (el.tagName === "a") {
           const href = await link(attr(el, "href"));
           if (href) {
             span(text(el) || href, { href });
-            if (!inItem) flush();
+            if (!embedded) flush();
           }
         }
         for (const child of children(el)) await links(child);
@@ -160,19 +168,21 @@ export async function body(html, { link, image, warn }) {
         return warn("pixel");
       }
       const asset = await image(attr(n, "src"));
-      if (!inItem) flush();
+      if (!embedded) flush();
+      const linkedFigure = asset && ctx.href && ctx.caption !== undefined;
       if (asset)
-        (inItem ? current.children : out).push({
+        (embedded ? current.children : out).push({
           _type: "image",
           _key: key(),
           asset: { _type: "reference", _ref: asset.id, url: asset.url },
           alt: alt ?? asset.alt,
-          caption: ctx.caption || asset.caption,
+          caption: ctx.caption ?? asset.caption,
+          ...(linkedFigure && { link: ctx.href }),
         });
-      if (ctx.href)
+      if (ctx.href && !linkedFigure)
         span(alt || asset?.alt || attr(n, "title") || ctx.href, ctx);
       else if (!asset) span(alt);
-      if (!inItem) flush();
+      if (!embedded) flush();
       return;
     }
     if (tag === "a") {
@@ -183,34 +193,37 @@ export async function body(html, { link, image, warn }) {
     }
     if (tag === "figure") {
       const caption = children(n).find((c) => c.tagName === "figcaption");
-      if (
-        caption &&
-        children(n).some((c) => c.tagName === "img") &&
-        !caption.childNodes.some((c) => c.tagName)
-      ) {
-        const target = inItem ? current.children : out;
+      if (caption && !caption.childNodes.some((c) => c.tagName)) {
+        const target = embedded ? current.children : out;
         const start = target.length;
         for (const child of children(n))
-          if (child !== caption)
-            await walk(child, { ...ctx, caption: text(caption) });
-        if (!target.slice(start).some((b) => b._type === "image")) {
-          if (!inItem) flush();
-          span(text(caption));
-          if (!inItem) flush();
+          if (child !== caption) await walk(child, { ...ctx, caption: "" });
+        const images = target.slice(start).filter((b) => b._type === "image");
+        if (images.length === 1) images[0].caption = text(caption);
+        else {
+          if (!embedded) flush();
+          span(text(caption), ctx);
+          if (!embedded) flush();
         }
+        return;
+      }
+      if (caption) {
+        if (!embedded) flush();
+        await visit({ ...ctx, caption: "" });
+        if (!embedded) flush();
         return;
       }
     }
     if (current.listItem && /^h[1-6]$/.test(tag)) {
       const parent = current;
       current = block(tag);
-      await visit({ ...ctx, itemHeading: current });
+      await visit();
       parent.children.push(current);
       current = parent;
       return;
     }
     if (
-      inItem &&
+      embedded &&
       /^(p|hr|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
         tag,
       )
@@ -218,7 +231,14 @@ export async function body(html, { link, image, warn }) {
       if (tag === "table") warn("linearized-table");
       separate();
       await visit();
-      if (tag !== "p") separate();
+      const next = tag === "p" && following(n);
+      if (
+        tag !== "p" ||
+        (next &&
+          !/^(ol|ul)$/.test(next.tagName) &&
+          !/^[ \t]*\n/.test(next.value))
+      )
+        separate();
       return;
     }
     if (tag === "table") {
@@ -232,7 +252,7 @@ export async function body(html, { link, image, warn }) {
       collect(n);
       function complex(el) {
         return (
-          /^(a|img|noscript|pre|iframe|caption)$/.test(el.tagName) ||
+          /^(a|img|noscript|pre|iframe|caption|p|ul|ol)$/.test(el.tagName) ||
           (/^(td|th)$/.test(el.tagName) &&
             el.attrs.some(
               (a) => /^(rowspan|colspan)$/.test(a.name) && a.value !== "1",
@@ -274,20 +294,30 @@ export async function body(html, { link, image, warn }) {
     if (tag === "ul" || tag === "ol") {
       const listItem = tag === "ol" ? "number" : "bullet";
       const level = (ctx.level ?? 0) + 1;
+      let numbering;
+      if (tag === "ol") {
+        const raw = attr(n, "start")?.trim() ?? "1";
+        const start = /^\+?\d+$/.test(raw) ? Number(raw) : 0;
+        const valid = start >= 1 && start <= 2147483647;
+        if (
+          !valid ||
+          attr(n, "reversed") != null ||
+          children(n).some(
+            (c) => c.tagName === "li" && attr(c, "value") != null,
+          )
+        )
+          warn("unsupported-list-numbering");
+        numbering = { listId: key(), listStart: valid ? start : 1 };
+      }
       // Only a direct trailing sublist can close its parent item.
-      const siblings = children(n.parentNode);
       const inline =
-        inItem &&
-        (ctx.inline ||
-          n.parentNode.tagName !== "li" ||
-          siblings
-            .slice(siblings.indexOf(n) + 1)
-            .some((c) => c.tagName || c.value?.trim()));
+        embedded &&
+        (ctx.inline || n.parentNode.tagName !== "li" || !!following(n));
       const parent = current;
       if (inline) current = block();
       else flush();
       const start = out.length;
-      await visit({ ...ctx, listItem, level, inline });
+      await visit({ ...ctx, listItem, level, inline, numbering });
       flush();
       if (inline) {
         current = parent;
@@ -299,6 +329,7 @@ export async function body(html, { link, image, warn }) {
             listItem,
             level,
             mode: "html",
+            start: numbering?.listStart,
             children: items,
           });
       }
@@ -309,14 +340,12 @@ export async function body(html, { link, image, warn }) {
         tag,
       )
     ) {
-      const quote = tag === "blockquote" || (tag === "p" && ctx.quote);
-      flush(
-        block(quote ? "blockquote" : /^h[1-6]$/.test(tag) ? tag : "normal"),
-      );
+      flush(block(/^h[1-6]$/.test(tag) ? tag : "normal"));
       if (tag === "li")
         Object.assign(current, {
           listItem: ctx.listItem ?? "bullet",
           level: ctx.level ?? 1,
+          ...ctx.numbering,
         });
       await visit(tag === "blockquote" ? { ...ctx, quote: true } : ctx);
       flush();
@@ -324,12 +353,7 @@ export async function body(html, { link, image, warn }) {
     }
     await visit();
   }
-  await walk(
-    parseFragment(html, {
-      scriptingEnabled: false,
-      sourceCodeLocationInfo: true,
-    }),
-  );
+  await walk(parseFragment(html, { scriptingEnabled: false }));
   flush();
   return out;
 }

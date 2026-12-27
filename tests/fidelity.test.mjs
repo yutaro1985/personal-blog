@@ -307,6 +307,25 @@ test("explicit uploads base covers absent attachment URL and query-specific mapp
   );
 });
 
+test("keep a shared figure caption once and resume a quote after its list", async () => {
+  const { entries } = await convert(
+    xml.replace(
+      "<h2>",
+      `<figure><img src="/uploads/probe.png"><img src="/uploads/probe.png"><figcaption>共通説明</figcaption></figure>
+<blockquote><ol><li><p>前</p>
+後</li></ol><cite>出典</cite></blockquote><p>引用外</p><h2>`,
+    ),
+    options,
+  );
+  const blocks = entries[0].data.content;
+  assert.equal(JSON.stringify(blocks).split("共通説明").length, 2);
+  const index = blocks.findIndex((b) => b.listItem);
+  assert.equal(blocks[index].children.map((c) => c.text).join(""), "前\n後");
+  assert.deepEqual(
+    blocks.slice(index + 1, index + 3).map((b) => b.style),
+    ["blockquote", "normal"],
+  );
+});
 test("flag numbering that the standard renderer cannot express", async () => {
   for (const list of [
     "<ol reversed><li>降順</li></ol>",
