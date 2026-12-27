@@ -103,8 +103,11 @@ export async function load(plan, { db, work, state, seed }) {
   assert.equal(db.prepare("SELECT count(*) n FROM users").get().n, 0);
 }
 
+const boundary = Symbol("block");
+
 function* plannedParts(nodes, defs = []) {
   for (const node of nodes) {
+    if (node._type !== "span") yield boundary;
     const href =
       node.link ?? defs.find((d) => node.marks?.includes(d._key))?.href;
     if (href) yield ["link", href];
@@ -114,15 +117,23 @@ function* plannedParts(nodes, defs = []) {
     } else if (node._type === "code") yield ["code", node.code];
     else if (node._type === "table") {
       for (const row of node.rows)
-        for (const cell of row.cells) yield* plannedParts(cell.content);
+        for (const cell of row.cells) {
+          yield* plannedParts(cell.content);
+          yield boundary;
+        }
     } else yield* plannedParts(node.children, node.markDefs);
     if (href) yield ["end-link"];
     if (node.caption) yield node.caption;
+    if (node._type !== "span") yield boundary;
   }
 }
 
 function* renderedParts(nodes) {
   for (const node of nodes) {
+    const block = /^(p|h[1-6]|li|blockquote|figure|pre|th|td)$/.test(
+      node.tagName,
+    );
+    if (block) yield boundary;
     const attr = (name) => node.attrs?.find((a) => a.name === name)?.value;
     if (node.nodeName === "#text") yield node.value;
     else if (node.tagName === "br") yield "\n";
@@ -134,21 +145,26 @@ function* renderedParts(nodes) {
       yield* renderedParts(node.childNodes);
       if (node.tagName === "a") yield ["end-link"];
     }
+    if (block) yield boundary;
   }
 }
 
 function sequence(parts) {
-  const result = [];
-  for (const part of parts) {
-    if (typeof part === "string" && typeof result.at(-1) === "string")
-      result[result.length - 1] += part;
-    else result.push(part);
+  const result = [boundary];
+  let text = "";
+  for (const part of [...parts, boundary]) {
+    if (typeof part === "string") {
+      text += part;
+      continue;
+    }
+    text = text.replace(/[ \t\r\n\f]+/g, " ");
+    if (result.at(-1) === boundary) text = text.replace(/^ /, "");
+    if (part === boundary) text = text.replace(/ $/, "");
+    if (text) result.push(text);
+    text = "";
+    if (part !== boundary || result.at(-1) !== boundary) result.push(part);
   }
-  return result
-    .map((part) =>
-      typeof part === "string" ? part.replace(/[ \t\r\n]+/g, " ").trim() : part,
-    )
-    .filter(Boolean);
+  return result;
 }
 
 export function verifyBody(content, html) {

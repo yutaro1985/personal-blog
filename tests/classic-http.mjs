@@ -181,6 +181,8 @@ export async function verifyClassic(origin, db, entries) {
   assert.ok(markup.includes("<figure><img></figure><p>代替</p><p>集合</p>"));
   assert.ok(markup.includes("<em>説明</em><br>後文</li>"));
   assert.ok(markup.includes("<li>丙<br><em>丁</em></li>"));
+  assert.match(markup, /<li>戊<em><br>己<\/em><\/li>/);
+  assert.match(markup, /<li>庚<br>\s*辛<\/li>/);
   assert.match(
     markup,
     /<h2>前<figure><img>.*?<\/figure>後<\/h2><h3><figure><img>.*?<\/figure><\/h3>/,

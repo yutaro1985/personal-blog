@@ -2,11 +2,12 @@ import { parseFragment } from "parse5";
 
 const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
 const children = (node) => node.childNodes ?? [];
-function following(node) {
+const significant = (node) => node.tagName || node.value?.trim();
+function following(node, includeBreak = false) {
   const siblings = children(node.parentNode);
   return siblings
     .slice(siblings.indexOf(node) + 1)
-    .find((c) => c.tagName || c.value?.trim());
+    .find((c) => significant(c) || (includeBreak && c.value?.includes("\n")));
 }
 function text(node, inspect) {
   if (node.nodeName === "#text") return node.value;
@@ -70,7 +71,7 @@ export async function body(html, { link, image, warn }) {
     if (
       last &&
       last._type !== "@list" &&
-      !last.text?.endsWith("\n") &&
+      !/\n[ \t]*$/.test(last.text) &&
       current.children.some((c) => c._type === "image" || c.text?.trim())
     )
       span("\n");
@@ -143,11 +144,13 @@ export async function body(html, { link, image, warn }) {
     }
     if (tag === "pre") {
       if (!embedded) flush();
-      (embedded ? current.children : out).push({
-        _key: key(),
-        _type: "code",
-        code: text(n),
-      });
+      const code = text(n);
+      if (code)
+        (embedded ? current.children : out).push({
+          _key: key(),
+          _type: "code",
+          code,
+        });
       async function links(el) {
         if (el.tagName === "a") {
           const href = await link(attr(el, "href"));
@@ -192,22 +195,26 @@ export async function body(html, { link, image, warn }) {
       return visit({ ...ctx, href });
     }
     if (tag === "figure") {
-      const caption = children(n).find((c) => c.tagName === "figcaption");
-      if (caption && !caption.childNodes.some((c) => c.tagName)) {
-        const target = embedded ? current.children : out;
-        const start = target.length;
-        for (const child of children(n))
-          if (child !== caption) await walk(child, { ...ctx, caption: "" });
-        const images = target.slice(start).filter((b) => b._type === "image");
-        if (images.length === 1) images[0].caption = text(caption);
-        else {
-          if (!embedded) flush();
-          span(text(caption), ctx);
-          if (!embedded) flush();
-        }
-        return;
-      }
+      const parts = children(n).filter(significant);
+      const caption = parts.find((c) => c.tagName === "figcaption");
       if (caption) {
+        const media = parts[0];
+        const images =
+          media.tagName === "a" ? children(media).filter(significant) : [media];
+        if (
+          parts.length === 2 &&
+          parts[1] === caption &&
+          images.length === 1 &&
+          images[0].tagName === "img" &&
+          !children(caption).some((c) => c.tagName)
+        ) {
+          const target = embedded ? current.children : out;
+          const start = target.length;
+          await walk(media, { ...ctx, caption: text(caption) });
+          if (!target.slice(start).some((b) => b._type === "image"))
+            await walk(caption, ctx);
+          return;
+        }
         if (!embedded) flush();
         await visit({ ...ctx, caption: "" });
         if (!embedded) flush();
@@ -224,19 +231,22 @@ export async function body(html, { link, image, warn }) {
     }
     if (
       embedded &&
-      /^(p|hr|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
+      /^(p|hr|table|tr|th|td|blockquote|figure|figcaption|div|section|article|noscript)$/.test(
         tag,
       )
     ) {
       if (tag === "table") warn("linearized-table");
-      separate();
+      if (tag !== "figcaption" || current.children.at(-1)?._type !== "image")
+        separate();
       await visit();
-      const next = tag === "p" && following(n);
+      if (tag !== "p" && tag !== "figcaption") return separate();
+      const next =
+        following(n, true) ??
+        (tag === "figcaption" && following(n.parentNode, true));
       if (
-        tag !== "p" ||
-        (next &&
-          !/^(ol|ul)$/.test(next.tagName) &&
-          !/^[ \t]*\n/.test(next.value))
+        next &&
+        !/^(ol|ul)$/.test(next.tagName) &&
+        !/^[ \t]*\n/.test(text(next))
       )
         separate();
       return;
@@ -252,7 +262,9 @@ export async function body(html, { link, image, warn }) {
       collect(n);
       function complex(el) {
         return (
-          /^(a|img|noscript|pre|iframe|caption|p|ul|ol)$/.test(el.tagName) ||
+          /^(a|img|noscript|pre|iframe|caption|p|div|ul|ol)$/.test(
+            el.tagName,
+          ) ||
           (/^(td|th)$/.test(el.tagName) &&
             el.attrs.some(
               (a) => /^(rowspan|colspan)$/.test(a.name) && a.value !== "1",
@@ -301,6 +313,7 @@ export async function body(html, { link, image, warn }) {
         const valid = start >= 1 && start <= 2147483647;
         if (
           !valid ||
+          /^[aAiI]$/.test(attr(n, "type")) ||
           attr(n, "reversed") != null ||
           children(n).some(
             (c) => c.tagName === "li" && attr(c, "value") != null,
@@ -336,7 +349,7 @@ export async function body(html, { link, image, warn }) {
       return;
     }
     if (
-      /^(h[1-6]|div|section|p|figure|blockquote|li|tr|td|th|article|hr|noscript)$/.test(
+      /^(h[1-6]|div|section|p|figure|figcaption|blockquote|li|tr|td|th|article|hr|noscript)$/.test(
         tag,
       )
     ) {

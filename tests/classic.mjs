@@ -139,7 +139,9 @@ export const withSections = revised
 <figure><figure><img src="/uploads/probe.png" alt="内側"><figcaption>個別</figcaption></figure><figcaption>全体</figcaption></figure>
 <figure><img src="/uploads/probe.png"><img src="https://cdn.invalid/no.png" alt="代替"><figcaption>集合</figcaption></figure>
 <ul><li>文頭<figure><img src="/uploads/probe.png"><figcaption><em>説明</em></figcaption></figure>後文</li><li><p>丙</p>
-<em>丁</em></li></ul>
+<em>丁</em></li><li><p>戊</p><em>
+己</em></li><li><p>庚</p>
+  <p>辛</p></li></ul>
 <p>See <a href="https://example.invalid/here">here</a> now</p>
 <pre></pre><pre>
 </pre><pre>   </pre><pre>
