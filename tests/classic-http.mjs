@@ -147,8 +147,18 @@ export async function verifyClassic(origin, db, entries) {
   checkPage(guide);
   const expected = entries.find((e) => e.sourceId === page.id).data.content;
   verifyBody(expected, guide);
+  const formatted = guide.replace("First</p>", "First</p>\n    ");
+  assert.notEqual(formatted, guide);
+  verifyBody(expected, formatted);
+  const linkedFigures = guide.match(/<figure\b[^>]*><a\b.*?<\/figure>/gs);
+  assert.equal(linkedFigures.length, 2);
   for (const damaged of [
     guide.replace("First", ""),
+    guide.replace(/First<\/p><p\b[^>]*>Second/, "FirstSecond"),
+    guide.replace("See <a", "See<a"),
+    guide.replace("here</a> now", "here</a>now"),
+    guide.replace('alt="単独"', 'alt="別の図"'),
+    guide.replace(linkedFigures.join(""), linkedFigures.toReversed().join("")),
     guide.replace("https://example.invalid/note", "/wrong"),
     guide.replaceAll('src="' + media + '"', 'src="/wrong.png"'),
     guide.replace(/First|Second/g, (word) =>
@@ -162,6 +172,15 @@ export async function verifyClassic(origin, db, entries) {
   const markup = content.replace(/<([^ >]+)[^>]*>/g, "<$1>");
   assert.ok(markup.includes("<code>  first</code>"));
   assert.ok(markup.includes("<code>\n second</code>"));
+  assert.ok(markup.includes("<code>   </code>"));
+  assert.ok(markup.includes("<code>\n</code>"));
+  assert.ok(!markup.includes("<code></code>"));
+  assert.ok(
+    markup.includes("<figcaption>個別</figcaption></figure><p>全体</p>"),
+  );
+  assert.ok(markup.includes("<figure><img></figure><p>代替</p><p>集合</p>"));
+  assert.ok(markup.includes("<em>説明</em><br>後文</li>"));
+  assert.ok(markup.includes("<li>丙<br><em>丁</em></li>"));
   assert.match(
     markup,
     /<h2>前<figure><img>.*?<\/figure>後<\/h2><h3><figure><img>.*?<\/figure><\/h3>/,

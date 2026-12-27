@@ -136,6 +136,15 @@ export const withSections = revised
  second</pre><h2>前<img src="/uploads/probe.png">後</h2><h3><img src="/uploads/probe.png" alt="単独"></h3>
 <figure><a href="/a+b/"><img src="/uploads/probe.png"></a><figcaption>挿絵</figcaption></figure>
 <figure><a href="https://example.invalid/view"><img src="/uploads/probe.png"></a><figcaption><strong>今の</strong><a href="https://example.invalid/note">解説</a></figcaption></figure>
+<figure><figure><img src="/uploads/probe.png" alt="内側"><figcaption>個別</figcaption></figure><figcaption>全体</figcaption></figure>
+<figure><img src="/uploads/probe.png"><img src="https://cdn.invalid/no.png" alt="代替"><figcaption>集合</figcaption></figure>
+<ul><li>文頭<figure><img src="/uploads/probe.png"><figcaption><em>説明</em></figcaption></figure>後文</li><li><p>丙</p>
+<em>丁</em></li></ul>
+<p>See <a href="https://example.invalid/here">here</a> now</p>
+<pre></pre><pre>
+</pre><pre>   </pre><pre>
+
+</pre>
 <ul><li><p>Alpha</p>Beta</li><li><p>甲</p><em>乙</em></li></ul>
 <table><tr><td><p>First</p><p>Second</p></td><td><ul><li>Left</li><li>Right</li></ul></td></tr></table>
 <ol start="5"><li>五</li><li>六<ol start="3"><li>三</li></ol>補足</li></ol><ol><li>一</li></ol>

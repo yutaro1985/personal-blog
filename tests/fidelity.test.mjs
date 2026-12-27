@@ -326,9 +326,31 @@ test("keep a shared figure caption once and resume a quote after its list", asyn
     ["blockquote", "normal"],
   );
 });
+test("keep nested and shared captions in source order, including missing images", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const blocks = entries.find((e) => e.sourceId === "43").data.content;
+  const index = blocks.findIndex((b) => b.alt === "内側");
+  assert.deepEqual(
+    blocks
+      .slice(index, index + 5)
+      .map((b) => b.caption ?? b.children?.[0].text),
+    ["個別", "全体", "", "代替", "集合"],
+  );
+});
+
+test("keep whitespace code and omit only code with no rendered characters", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const blocks = entries.find((e) => e.sourceId === "43").data.content;
+  assert.deepEqual(
+    blocks.filter((b) => b._type === "code").map((b) => b.code),
+    ["  first", "\n second", "   ", "\n"],
+  );
+});
+
 test("flag numbering that the standard renderer cannot express", async () => {
   for (const list of [
     "<ol reversed><li>降順</li></ol>",
+    '<ol type="i"><li>小文字</li></ol>',
     '<ol><li value="8">指定</li></ol>',
     '<ol start="0"><li>零</li></ol>',
     '<ol start="2147483648"><li>範囲外</li></ol>',
@@ -555,6 +577,20 @@ test("warn about lost heading IDs and internal fragments without logging them", 
   assert.ok(reasons("48").includes("unverified-fragment"));
   assert.ok(reasons("41").includes("unverified-fragment"));
   assert.doesNotMatch(JSON.stringify(warnings), /節|%E7%AF%80|#note/);
+});
+test("separate div blocks inside a table cell", async () => {
+  const { entries, warnings } = await convert(
+    xml.replace(
+      "<h2>",
+      "<table><tr><td><div>甲</div><div>乙</div></td></tr></table><h2>",
+    ),
+    options,
+  );
+  assert.deepEqual(
+    entries[0].data.content.slice(0, 2).map((b) => b.children?.[0].text),
+    ["甲", "乙"],
+  );
+  assert.ok(warnings.some((w) => w.reason === "linearized-table"));
 });
 test("warn once per lost heading ID in both plain and linearized tables", async () => {
   for (const extra of ["", '<a href="/pages/wxr-guide">続き</a>']) {
