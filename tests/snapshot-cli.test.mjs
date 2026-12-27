@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   mkdtempSync,
   mkdirSync,
+  statSync,
   readFileSync,
   writeFileSync,
   existsSync,
@@ -78,6 +79,16 @@ test("backup identifies clean source and restore preserves its bytes", (t) => {
     readFileSync(join(cwd, ".private/restored-state/db.sqlite"), "utf8"),
     "synthetic database",
   );
+});
+
+test("restore creates a missing private parent but never replaces the result", (t) => {
+  const { cwd, run } = fixture(t);
+  assert.equal(run().status, 0);
+  renameSync(join(cwd, ".private"), join(cwd, "old-private"));
+  const restored = run("restore", "old-private/backup");
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(statSync(join(cwd, ".private")).mode & 0o777, 0o700);
+  assert.equal(run("restore", "old-private/backup").status, 1);
 });
 
 test("restore refuses .private pointing at the active state", (t) => {

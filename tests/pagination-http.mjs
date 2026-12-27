@@ -40,7 +40,14 @@ async function page(url, path) {
 
 try {
   await start(); // Initialize the schema in an empty, private state directory.
-  await stop();
+  const first = stop();
+  const second = stop();
+  const finished = await Promise.race([
+    first.then(() => 1),
+    second.then(() => 2),
+  ]);
+  await Promise.all([first, second]);
+  assert.equal(finished, 1, "A second stop must wait for the server to exit");
   const { database, seed } = initialized();
   seed("seed/seed.json");
   db = new DatabaseSync(database);
