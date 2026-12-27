@@ -215,6 +215,10 @@ export async function verifyClassic(origin, db, entries) {
   );
   assert.ok(content.includes('href="mailto:author@example.invalid"'));
   assert.ok(content.includes('href="tel:+81300000000"'));
+  assert.match(
+    markup,
+    /<blockquote><a>出典<\/a><\/blockquote>\s*<p><a>関連<\/a><\/p>/,
+  );
   const social =
     "/_emdash/api/media/file/" +
     db.prepare("SELECT storage_key FROM media WHERE width=32").get()

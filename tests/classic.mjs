@@ -155,7 +155,9 @@ export const withSections = revised
 <table><tr><td><p>First</p><p>Second</p></td><td><ul><li>Left</li><li>Right</li></ul></td></tr></table>
 <ol start="5"><li>五</li><li>六<ol start="3"><li>三</li></ol>補足</li></ol><ol><li>一</li></ol>
 <blockquote><p>本文</p><cite>出典</cite><div>追記</div></blockquote><p>引用外</p>
-<a href="mailto:author@example.invalid">メール</a><a href="tel:+81300000000">電話</a><a name="s"></a>`,
+<a href="mailto:author@example.invalid">メール</a><a href="tel:+81300000000">電話</a><a name="s"></a>
+<blockquote><a href="https://example.invalid/ref" title="出典"></a></blockquote>
+<p><a href="https://example.invalid/out" title="関連"></a></p>`,
   )
   .replace(
     "</channel>",

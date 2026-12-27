@@ -500,6 +500,23 @@ test("paragraphs inside a quotation keep their style", async () => {
     ["blockquote", "blockquote", "normal"],
   );
 });
+test("empty links keep their titles and destinations inside and outside a quote", async () => {
+  const { entries } = await convert(withSections, revisedOptions);
+  const { content } = entries.find((e) => e.sourceId === "43").data;
+  assert.deepEqual(
+    content
+      .slice(-2)
+      .map(({ style, children: [label], markDefs }) => [
+        style,
+        label.text,
+        markDefs.find((m) => label.marks.includes(m._key))?.href,
+      ]),
+    [
+      ["blockquote", "出典", "https://example.invalid/ref"],
+      ["normal", "関連", "https://example.invalid/out"],
+    ],
+  );
+});
 for (const attribute of ["rowspan", "colspan"]) {
   test(`linearize tables with ${attribute} instead of changing cell positions`, async () => {
     const { entries, warnings } = await convert(
