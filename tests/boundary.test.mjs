@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { localOnly, protectResponse } from "../src/lib/boundary.mjs";
+import {
+  collectionError,
+  localOnly,
+  protectResponse,
+} from "../src/lib/boundary.mjs";
+test("collection failures unrelated to pagination still propagate", () => {
+  const error = new Error("Failed to load collection: database unavailable");
+  assert.throws(
+    () => collectionError(error),
+    (actual) => actual === error,
+  );
+});
 test("allows loopback HTTP only and rejects deployed hosts", () => {
   for (const origin of [
     "http://localhost:4321",

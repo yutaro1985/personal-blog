@@ -8,6 +8,7 @@ import {
 } from "emdash";
 import { Image, PortableText } from "emdash/ui";
 import Base from "../../layouts/Base.astro";
+import { collectionError } from "../../lib/boundary.mjs";
 const collection = Astro.params.collection;
 const slug = decodeSlug(Astro.params.slug);
 const isContent = collection === "posts" || collection === "pages";
@@ -32,7 +33,7 @@ if (slug && isTaxonomy) {
       cursor: Astro.url.searchParams.get("cursor") ?? undefined,
       orderBy: { published_at: "desc" },
     });
-    if (result.error) throw result.error;
+    if (result.error) return collectionError(result.error);
     posts = result.entries;
     nextCursor = result.nextCursor;
   }

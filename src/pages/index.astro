@@ -1,13 +1,14 @@
 ---
 import { getEmDashCollection } from "emdash";
 import Base from "../layouts/Base.astro";
+import { collectionError } from "../lib/boundary.mjs";
 const { entries, nextCursor, error } = await getEmDashCollection("posts", {
   status: "published",
   limit: 10,
   cursor: Astro.url.searchParams.get("cursor") ?? undefined,
   orderBy: { published_at: "desc" },
 });
-if (error) throw error;
+if (error) return collectionError(error);
 ---
 
 <Base

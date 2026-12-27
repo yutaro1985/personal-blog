@@ -7,6 +7,15 @@ export function localOnly(url) {
     ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
   );
 }
+export function collectionError(error) {
+  if (
+    !error.message.startsWith(
+      "Failed to load collection: Invalid pagination cursor:",
+    )
+  )
+    throw error;
+  return new Response("ページ送りの指定が正しくありません。", { status: 400 });
+}
 export function protectResponse(response) {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store");
