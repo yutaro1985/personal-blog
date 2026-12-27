@@ -1,6 +1,6 @@
 # スクリプトの責務と操作範囲
 
-対象は [Issue #1](https://github.com/yutaro1985/personal-blog/issues/1) のローカル PoC と [Draft PR #2](https://github.com/yutaro1985/personal-blog/pull/2)。  
+対象は [Issue #1](https://github.com/yutaro1985/personal-blog/issues/1) のローカル PoC と [PR #2](https://github.com/yutaro1985/personal-blog/pull/2)。
 承認された実装対象は以下のスクリプトと、対応するテスト・合成 fixture・手順書。  
 実行時もリポジトリのルートを作業ディレクトリにする。
 
@@ -11,6 +11,11 @@
 | `scripts/snapshot.mjs`、`scripts/lib/snapshot.mjs`：ローカル状態のコピー・整合性検査・復元 | runbook の `node scripts/snapshot.mjs`、`tests/snapshot*.test.mjs`  | 停止確認引数が必須。backup は未コミット変更のない Git HEAD と lock/Node を記録し、`.wrangler/state` から指定の新規保存先へコピー。restore は保存済み state を新規 `.private/restored-state` にコピーする。現用状態の切替やクラウド操作は行わない | 既存保存先、symlink、空状態、ハッシュ不一致を拒否。CLI は失敗時に終了1。バイト列往復、上書き拒否、改ざん、特殊ファイル名、commit 記録、dirty/HEAD 不在を自動試験                                                                                                                                              |
 | `scripts/smoke.mjs`：公開経路と境界の HTTP 検査                                            | `npm run test:http`                                                 | `POC_URL` は localhost 系 hostname のみ。起動済み PoC へ GET を送る。アカウント作成や記事編集はしない                                                                                                                                            | status、本文、下書き非表示、管理302・匿名API401も含む no-store/noindex、親子分類、canonical/sitemap を assert。合成 seed に対して次ページリンクをたどり、件数・全 slug の一致、重複・下書き混入の防止、分類経路の維持、最終ページでの終了を検査。相違時は非0終了。標準 setup の到達をログイン成功とは扱わない |
 | `tests/pagination-http.mjs`：閲覧途中の記事増減のHTTP検査                                  | `scripts/smoke.mjs` の `--changing-content dev\|build`              | `.private/rehearsal-*` に実行ごとの空の状態を作り、公式 seed の合成記事だけを投入。専用の localhost サーバーとDBを使い、リクエスト間にSQLで記事・分類参照を変更する。既存の `.wrangler/state`、実データ、認証情報は使わない                      | トップ・カテゴリー・タグそれぞれ8条件で保存済みリンクと再読み込みを照合。順序・全slug・重複・下書き・応答ヘッダー・終了を検査する。起動・seed・assert失敗は非0終了。正常終了・失敗・SIGINT/SIGTERMでは専用サーバーを止め、一時状態を削除する。管理操作の検証は対象外                                          |
+
+棚卸しは `.private` のリンクを拒否する。
+バックアップと復元は、出力先の祖先にリンクがある場合や入力ディレクトリ内に出力する場合、出力を作る前に停止する。
+復元時は manifest と一致していても空の状態を拒否する。
+上表の CLI 試験と `tests/snapshot.test.mjs` で、拒否後にリンク先や原本に出力がないことを検査する。
 
 ### Issue #1 の合成 WXR 検証で追加した処理
 
@@ -25,7 +30,8 @@
 - `scripts/lib/migration.mjs` は CLI と合成試験から呼ぶ。`inventory.mjs` のコールバックで未信頼の本文と対象メタ値をメモリ内だけで受け、公開対象と日時、個別パス、分類、SEO を照合する。`body.mjs` は HTML を許可したブロックとリンクに変換し、`media.mjs` は指定した画像ルート内の原本を検査する。iframe の代替内容は一度だけ解析し、説明と検査済みのリンクを残す。入れ子の iframe は展開しない。外部取得は行わない。構造、パス衝突、画像異常、保護記事の除外を同じ単体試験で検査する。
 - `scripts/lib/isolated.mjs` は CLI の build とページ送り試験が使う。実行ごとに空の一時領域を作り、127.0.0.1 の子プロセス、単一の D1、公式 seed の実行を管理する。終了時に自身のサーバーを停止し、専用領域を削除する。
 - `scripts/lib/load.mjs` は CLI の build と `tests/classic-http.mjs` が使う。専用の D1 と R2 に限り、原本のバイト列、公開対象、分類、日時、SEO、転送を投入する。利用者のいる DB、再投入後の ID や状態の差、ハッシュ不一致を拒否する。CLI は復元後に件数、日時、HTTP、画像を照合する。合成 HTTP 試験では編集と公開切替も確認する。既存 DB の更新や認証操作には使わない。
-- `tests/classic-http.mjs` は専用の一時領域に合成の共有画像を作る。復元後に元の旧パスと大文字表記の転送先、段落を含むリスト構造、空の alt、除外時の画像説明、固定ページのアイキャッチと共有画像を照合する。
+- `load.mjs` は転送表にない旧パスも復元後に GET する。転送先と異なる旧パスが直接 200 を返さない場合は検査を失敗とする。
+- `tests/classic-http.mjs` は専用の一時領域に合成の共有画像を作る。復元後に旧パスの転送先、見出しと節リンク、段落やコードを含むリスト構造、空の alt、除外時の画像説明、固定ページのアイキャッチと共有画像を照合する。
 
 検証用データだけを `seed/` と `tests/fixtures/` に保存する。  
 実 WXR、DB、バックアップ、report、ログは Git に含めない。  
