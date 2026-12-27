@@ -51,8 +51,22 @@ export async function body(html, { link, image, warn }) {
       out.push(current);
     current = next;
   }
+  let pendingBreakAfter;
+  function figureBoundary() {
+    const last = current.children.findLast(
+      (c) => c._type !== "span" || /[^ \t]/.test(c.text),
+    );
+    pendingBreakAfter = last?.text?.trim()
+      ? current.children.at(-1)
+      : undefined;
+  }
   function span(value, { href, marks = [], quote } = {}) {
     if (value == null) return;
+    if (pendingBreakAfter && current.children.at(-1) === pendingBreakAfter) {
+      if (/^[ \t]*$/.test(value)) return;
+      pendingBreakAfter = undefined;
+      if (!/^[ \t]*\n/.test(value)) separate();
+    }
     if (quote && !current.listItem && current.style === "normal")
       current.style = "blockquote";
     if (href) {
@@ -184,7 +198,7 @@ export async function body(html, { link, image, warn }) {
         });
       if (ctx.href && !linkedFigure)
         span(alt || asset?.alt || attr(n, "title") || ctx.href, ctx);
-      else if (!asset) span(alt);
+      else if (!asset && alt) span(alt);
       if (!embedded) flush();
       return;
     }
@@ -198,6 +212,7 @@ export async function body(html, { link, image, warn }) {
       const parts = children(n).filter(significant);
       const caption = parts.find((c) => c.tagName === "figcaption");
       if (caption) {
+        if (embedded) figureBoundary();
         const media = parts[0];
         const images =
           media.tagName === "a" ? children(media).filter(significant) : [media];
@@ -213,11 +228,12 @@ export async function body(html, { link, image, warn }) {
           await walk(media, { ...ctx, caption: text(caption) });
           if (!target.slice(start).some((b) => b._type === "image"))
             await walk(caption, ctx);
-          return;
+        } else {
+          if (!embedded) flush();
+          await visit({ ...ctx, caption: "" });
+          if (!embedded) flush();
         }
-        if (!embedded) flush();
-        await visit({ ...ctx, caption: "" });
-        if (!embedded) flush();
+        if (embedded) figureBoundary();
         return;
       }
     }
@@ -236,13 +252,11 @@ export async function body(html, { link, image, warn }) {
       )
     ) {
       if (tag === "table") warn("linearized-table");
-      if (tag !== "figcaption" || current.children.at(-1)?._type !== "image")
-        separate();
+      const boundary = tag === "figcaption" ? figureBoundary : separate;
+      boundary();
       await visit();
-      if (tag !== "p" && tag !== "figcaption") return separate();
-      const next =
-        following(n, true) ??
-        (tag === "figcaption" && following(n.parentNode, true));
+      if (tag !== "p") return boundary();
+      const next = following(n, true);
       if (
         next &&
         !/^(ol|ul)$/.test(next.tagName) &&

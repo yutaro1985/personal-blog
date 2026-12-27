@@ -132,7 +132,8 @@ export const withSections = revised
     `青い図形は横幅80ピクセルです。</p>
 <ul><li>前<figure><img src="https://cdn.invalid/no.png" alt="代替"><img src="/uploads/probe.png"><figcaption>集合</figcaption></figure>後</li>
 <li>前<figure><figcaption>集合</figcaption><img src="/uploads/probe.png"><img src="https://cdn.invalid/no.png" alt="代替"></figure>後</li>
-<li>前<br><figure><img src="https://cdn.invalid/no.png" alt="代替"><figcaption>個別説明</figcaption></figure><br>後</li></ul>
+<li>前<br><figure><img src="https://cdn.invalid/no.png" alt="代替"><figcaption>個別説明</figcaption></figure><br>後</li>
+<li>前<figure><figcaption>集合</figcaption><img src="/uploads/probe.png"><img src="https://cdn.invalid/no.png" alt=""></figure>後</li></ul>
 <pre>
   first</pre><pre>
 

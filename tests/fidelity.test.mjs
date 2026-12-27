@@ -352,6 +352,7 @@ test("separate figure fallback text from both sides of a list item", async () =>
       ["bullet", 1, ["前", "\n", "代替", ["image", ""], "集合", "\n", "後"]],
       ["bullet", 1, ["前", "\n", "集合", ["image", ""], "代替", "\n", "後"]],
       ["bullet", 1, ["前", "\n", "代替", "\n", "個別説明", "\n", "後"]],
+      ["bullet", 1, ["前", "\n", "集合", ["image", ""], "後"]],
     ],
   );
 });
