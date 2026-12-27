@@ -205,7 +205,7 @@ export async function body(html, { link, image, warn }) {
     if (tag === "a") {
       const href = await link(attr(n, "href"));
       if (!children(n).length && href)
-        return span(attr(n, "title") || href, { href });
+        return span(attr(n, "title") || href, { ...ctx, href });
       return visit({ ...ctx, href });
     }
     if (tag === "figure") {
