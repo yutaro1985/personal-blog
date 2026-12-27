@@ -136,6 +136,7 @@ export const withSections = revised.replace(
     <a href="/a+b/">参照</a></pre>終了</li><li>次</li></ol>
 <ul><li>冒頭<iframe src="https://example.invalid/frame" title="資料">説明</iframe>続き</li>
 <li>前<h3>小見出し</h3>中<hr>後</li></ul>
+<ol><li>前<pre>x</pre><h3>図<img src="/uploads/probe.png">解説</h3>後</li><li>次</li></ol>
 <blockquote><p>引用甲</p><p>引用乙</p></blockquote><p>引用外</p>]]></content:encoded>
 </item></channel>`,
 );

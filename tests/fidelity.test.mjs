@@ -325,10 +325,19 @@ test("list code, its link and the continuation belong to one step", async () => 
   const { content } = entries.find((e) => e.sourceId === "48").data;
   const items = content.filter((b) => b.listItem === "number");
   assert.deepEqual(
-    items.map((b) => b.children.map((c) => c.code ?? c.text)),
-    [["開始", "  a < b\n    参照", "参照", "終了"], ["次"]],
+    items.map((b) => b.children.map((c) => c.code ?? c.text ?? c.style)),
+    [
+      ["開始", "  a < b\n    参照", "参照", "終了"],
+      ["次"],
+      ["前", "x", "h3", "後"],
+      ["次"],
+    ],
   );
   assert.equal(items[0].markDefs[0].href, "/pages/wxr-guide");
+  assert.deepEqual(
+    items[2].children[2].children.map((c) => c.text ?? c._type),
+    ["図", "image", "解説"],
+  );
 });
 test("list frames, headings and rules do not end their parent item", async () => {
   const { entries } = await convert(withSections, revisedOptions);
@@ -445,6 +454,25 @@ test("warn about lost heading IDs and internal fragments without logging them", 
   assert.ok(reasons("48").includes("unverified-fragment"));
   assert.ok(reasons("41").includes("unverified-fragment"));
   assert.doesNotMatch(JSON.stringify(warnings), /節|%E7%AF%80|#note/);
+});
+test("warn once per lost heading ID in both plain and linearized tables", async () => {
+  for (const extra of ["", '<a href="/pages/wxr-guide">続き</a>']) {
+    const table = `<table><tr><td><h2 id="s">節</h2>${extra}</td></tr></table>`;
+    const { entries, warnings } = await convert(
+      xml.replace(/<table>.*?<\/table>/, table),
+      options,
+    );
+    assert.deepEqual(
+      warnings
+        .filter((w) => w.reason === "heading-id-not-preserved")
+        .map((w) => w.id),
+      ["41"],
+    );
+    if (!extra) {
+      const block = entries[0].data.content.find((b) => b._type === "table");
+      assert.equal(block.rows[0].cells[0].content[0].text, "節");
+    }
+  }
 });
 test("redirect a decomposed legacy path without hiding NFC collisions", async () => {
   const { redirects } = await convert(withSections, revisedOptions);

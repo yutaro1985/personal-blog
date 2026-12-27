@@ -117,6 +117,12 @@ export async function verifyClassic(origin, db) {
     steps.match(/<ul\b[\s\S]*?<\/ul>/)?.[0].replace(/<([^ >]+)[^>]*>/g, "<$1>"),
     "<ul><li>冒頭<br><a>資料</a><br>説明<br>続き</li><li>前<h3>小見出し</h3>中<br>後</li></ul>",
   );
+  const illustrated = steps.match(/<ol\b[\s\S]*?<\/ol>/g)[1];
+  assert.equal(
+    illustrated.replace(/<([^ >]+)[^>]*>/g, "<$1>"),
+    "<ol><li>前<div><pre><code>x</code></pre></div><h3>図<figure><img><figcaption>図の説明</figcaption></figure>解説</h3>後</li><li>次</li></ol>",
+  );
+  assert.ok(illustrated.includes('src="' + media + '"'));
   assert.match(
     steps,
     /<blockquote\b[^>]*>[\s\S]*?引用甲[\s\S]*?引用乙[\s\S]*?<\/blockquote>\s*<p\b[^>]*>引用外<\/p>/,
