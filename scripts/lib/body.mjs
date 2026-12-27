@@ -2,14 +2,15 @@ import { parseFragment } from "parse5";
 
 const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
 const children = (node) => node.childNodes ?? [];
-const text = (node) =>
-  node.nodeName === "#text"
-    ? node.value
-    : node.tagName === "br"
-      ? "\n"
-      : /^(script|style|template|iframe)$/.test(node.tagName)
-        ? ""
-        : children(node).map(text).join("");
+function text(node, inspect) {
+  if (node.nodeName === "#text") return node.value;
+  if (node.tagName === "br") return "\n";
+  if (/^(script|style|template|iframe)$/.test(node.tagName)) return "";
+  inspect?.(node);
+  return children(node)
+    .map((child) => text(child, inspect))
+    .join("");
+}
 export const plain = (html) => text(parseFragment(html ?? "")).trim();
 const decorators = new Map(
   Object.entries({
@@ -49,8 +50,11 @@ export async function body(html, { link, image, warn }) {
     }
     current.children.push({ _type: "span", _key: key(), text: value, marks });
   }
+  function checkHeading(node) {
+    if (/^h[1-6]$/.test(node.tagName) && attr(node, "id"))
+      warn("heading-id-not-preserved");
+  }
   function separate() {
-    if (!current.listItem) return flush();
     const last = current.children.at(-1);
     if (
       last &&
@@ -70,9 +74,11 @@ export async function body(html, { link, image, warn }) {
     if (/^(script|style|embed|object|svg|math|template|audio|video)$/.test(tag))
       return warn("discarded-" + tag);
     if (n.attrs.some((a) => /^on/i.test(a.name))) warn("discarded-event");
-    if (/^h[1-6]$/.test(tag) && attr(n, "id")) warn("heading-id-not-preserved");
+    checkHeading(n);
+    const inItem = current.listItem || ctx.itemHeading === current;
     if (tag === "br") return span("\n", ctx);
     if (tag === "iframe") {
+      const boundary = inItem ? separate : flush;
       const seen = new Set();
       function emit(label, href) {
         const value = label.trim() || href;
@@ -80,9 +86,9 @@ export async function body(html, { link, image, warn }) {
         const pair = JSON.stringify([value, href]);
         if (href && seen.has(pair)) return;
         if (href) seen.add(pair);
-        separate();
+        boundary();
         span(value, { href });
-        separate();
+        boundary();
       }
       const src = await link(attr(n, "src"));
       emit(attr(n, "title") || src || "iframe", src);
@@ -125,11 +131,11 @@ export async function body(html, { link, image, warn }) {
       return warn("iframe-as-link");
     }
     if (tag === "pre") {
-      if (!current.listItem) flush();
+      if (!inItem) flush();
       const start = n.sourceCodeLocation?.startTag?.endOffset;
       const initial =
         start && /^\r?\n/.test(html.slice(start, start + 2)) ? "\n" : "";
-      (current.listItem ? current.children : out).push({
+      (inItem ? current.children : out).push({
         _key: key(),
         _type: "code",
         code: initial + text(n),
@@ -139,7 +145,7 @@ export async function body(html, { link, image, warn }) {
           const href = await link(attr(el, "href"));
           if (href) {
             span(text(el) || href, { href });
-            if (!current.listItem) flush();
+            if (!inItem) flush();
           }
         }
         for (const child of children(el)) await links(child);
@@ -154,9 +160,9 @@ export async function body(html, { link, image, warn }) {
         return warn("pixel");
       }
       const asset = await image(attr(n, "src"));
-      if (!current.listItem) flush();
+      if (!inItem) flush();
       if (asset)
-        (current.listItem ? current.children : out).push({
+        (inItem ? current.children : out).push({
           _type: "image",
           _key: key(),
           asset: { _type: "reference", _ref: asset.id, url: asset.url },
@@ -166,7 +172,7 @@ export async function body(html, { link, image, warn }) {
       if (ctx.href)
         span(alt || asset?.alt || attr(n, "title") || ctx.href, ctx);
       else if (!asset) span(alt);
-      if (!current.listItem) flush();
+      if (!inItem) flush();
       return;
     }
     if (tag === "a") {
@@ -182,15 +188,15 @@ export async function body(html, { link, image, warn }) {
         children(n).some((c) => c.tagName === "img") &&
         !caption.childNodes.some((c) => c.tagName)
       ) {
-        const target = current.listItem ? current.children : out;
+        const target = inItem ? current.children : out;
         const start = target.length;
         for (const child of children(n))
           if (child !== caption)
             await walk(child, { ...ctx, caption: text(caption) });
         if (!target.slice(start).some((b) => b._type === "image")) {
-          if (!current.listItem) flush();
+          if (!inItem) flush();
           span(text(caption));
-          if (!current.listItem) flush();
+          if (!inItem) flush();
         }
         return;
       }
@@ -198,13 +204,13 @@ export async function body(html, { link, image, warn }) {
     if (current.listItem && /^h[1-6]$/.test(tag)) {
       const parent = current;
       current = block(tag);
-      await visit();
+      await visit({ ...ctx, itemHeading: current });
       parent.children.push(current);
       current = parent;
       return;
     }
     if (
-      current.listItem &&
+      inItem &&
       /^(p|hr|table|tr|th|td|blockquote|figure|div|section|article|noscript)$/.test(
         tag,
       )
@@ -248,7 +254,9 @@ export async function body(html, { link, image, warn }) {
                 _type: "tableCell",
                 _key: key(),
                 isHeader: c.tagName === "th",
-                content: [{ _type: "span", _key: key(), text: text(c) }],
+                content: [
+                  { _type: "span", _key: key(), text: text(c, checkHeading) },
+                ],
               })),
           })),
         };
@@ -269,7 +277,7 @@ export async function body(html, { link, image, warn }) {
       // Only a direct trailing sublist can close its parent item.
       const siblings = children(n.parentNode);
       const inline =
-        current.listItem &&
+        inItem &&
         (ctx.inline ||
           n.parentNode.tagName !== "li" ||
           siblings

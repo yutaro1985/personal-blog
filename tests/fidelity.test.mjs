@@ -350,6 +350,23 @@ test("list frames, headings and rules do not end their parent item", async () =>
     ["冒頭\n資料\n説明\n続き", "前小見出し中\n後"],
   );
 });
+test("a code block after a heading image stays in the same step", async () => {
+  const { entries } = await convert(
+    withSections.replace(
+      '図<img src="/uploads/probe.png">解説',
+      '<img src="/uploads/probe.png"><pre>例</pre>解説',
+    ),
+    revisedOptions,
+  );
+  const { content } = entries.find((e) => e.sourceId === "48").data;
+  const step = content.find(
+    (b) => b.listItem === "number" && b.children[0].text === "前",
+  );
+  assert.deepEqual(
+    step.children[2].children.map((c) => c.code ?? c.text ?? c._type),
+    ["image", "例", "解説"],
+  );
+});
 test("paragraphs inside a quotation keep their style", async () => {
   const { entries } = await convert(withSections, revisedOptions);
   const { content } = entries.find((e) => e.sourceId === "48").data;
