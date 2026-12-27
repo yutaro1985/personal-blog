@@ -7,3 +7,4 @@ backups
 package-lock.json
 emdash-env.d.ts
 .emdash
+/.agents/skills/
