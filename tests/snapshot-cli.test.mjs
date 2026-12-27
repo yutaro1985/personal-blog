@@ -7,6 +7,8 @@ import {
   writeFileSync,
   existsSync,
   rmSync,
+  symlinkSync,
+  renameSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,12 +49,11 @@ function fixture(t, gitState = "committed") {
       "fixture",
     );
   }
-  const run = (command = "backup") =>
-    spawnSync(
-      process.execPath,
-      [script, command, ".private/backup", "--server-stopped"],
-      { cwd, encoding: "utf8" },
-    );
+  const run = (command = "backup", path = ".private/backup") =>
+    spawnSync(process.execPath, [script, command, path, "--server-stopped"], {
+      cwd,
+      encoding: "utf8",
+    });
   mkdirSync(join(cwd, ".private"));
   return { cwd, git, run };
 }
@@ -77,6 +78,17 @@ test("backup identifies clean source and restore preserves its bytes", (t) => {
     readFileSync(join(cwd, ".private/restored-state/db.sqlite"), "utf8"),
     "synthetic database",
   );
+});
+
+test("restore refuses .private pointing at the active state", (t) => {
+  const { cwd, run } = fixture(t);
+  assert.equal(run().status, 0);
+  const state = join(cwd, ".wrangler/state");
+  renameSync(join(cwd, ".private"), join(cwd, "old-private"));
+  symlinkSync(state, join(cwd, ".private"));
+  const restored = run("restore", "old-private/backup");
+  assert.equal(existsSync(join(state, "restored-state")), false);
+  assert.equal(restored.status, 1);
 });
 
 for (const change of ["unstaged", "staged", "untracked"]) {

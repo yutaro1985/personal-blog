@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +32,16 @@ test("CLI writes a private report, no content to stdout, and refuses overwrite",
   assert.equal(statSync(output).mode & 0o777, 0o600);
   assert.equal(run().status, 1);
   assert.equal(readFileSync(output, "utf8"), content);
+});
+test("inventory refuses a symlinked .private without writing through it", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "blog-inventory-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const outside = join(cwd, "outside");
+  mkdirSync(outside);
+  symlinkSync(outside, join(cwd, ".private"));
+  const result = spawnSync(process.execPath, [script, fixture], { cwd });
+  assert.deepEqual(readdirSync(outside), []);
+  assert.equal(result.status, 1);
 });
 test("invalid private XML does not appear in diagnostic output", () => {
   const cwd = mkdtempSync(join(tmpdir(), "blog-inventory-"));
