@@ -12,6 +12,10 @@
 | `scripts/smoke.mjs`：公開経路と境界の HTTP 検査                                            | `npm run test:http`                                                 | `POC_URL` は localhost 系 hostname のみ。起動済み PoC へ GET を送る。アカウント作成や記事編集はしない                                                                                                                                            | status、本文、下書き非表示、管理302・匿名API401も含む no-store/noindex、親子分類、canonical/sitemap を assert。合成 seed に対して次ページリンクをたどり、件数・全 slug の一致、重複・下書き混入の防止、分類経路の維持、最終ページでの終了を検査。相違時は非0終了。標準 setup の到達をログイン成功とは扱わない |
 | `tests/pagination-http.mjs`：閲覧途中の記事増減のHTTP検査                                  | `scripts/smoke.mjs` の `--changing-content dev\|build`              | `.private/rehearsal-*` に実行ごとの空の状態を作り、公式 seed の合成記事だけを投入。専用の localhost サーバーとDBを使い、リクエスト間にSQLで記事・分類参照を変更する。既存の `.wrangler/state`、実データ、認証情報は使わない                      | トップ・カテゴリー・タグそれぞれ8条件で保存済みリンクと再読み込みを照合。順序・全slug・重複・下書き・応答ヘッダー・終了を検査する。起動・seed・assert失敗は非0終了。正常終了・失敗・SIGINT/SIGTERMでは専用サーバーを止め、一時状態を削除する。管理操作の検証は対象外                                          |
 
+`scripts/seed-local.mjs` は DB を開く前に `scripts/lib/snapshot.mjs` の出力先検査を使う。
+DB 本体、SQLite の journal・WAL・SHM、`.private/seed-uploads` とそれぞれの親にリンクがあれば停止する。
+`tests/seed-cli.test.mjs` で、拒否時に公式 CLI を呼ばず、DB の内容とファイル一覧が変わらないことを確認する。
+
 棚卸しは `.private` のリンクを拒否する。復元 CLI は `.private` がない場合だけ新規作成する。
 バックアップと復元は、出力先の祖先にリンクがある場合や入力ディレクトリ内に出力する場合、出力を作る前に停止する。
 復元時は manifest と一致していても空の状態を拒否する。

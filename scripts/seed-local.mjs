@@ -2,9 +2,13 @@ import { readdir } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { checkOutputPath } from "./lib/snapshot.mjs";
 if (process.argv[2] !== "--server-stopped")
   throw new Error("Stop the Astro server, then pass --server-stopped");
 const root = ".wrangler/state/v3/d1/miniflare-D1DatabaseObject";
+const uploads = ".private/seed-uploads";
+await checkOutputPath(uploads);
+await checkOutputPath(root);
 const files = (await readdir(root)).filter((name) =>
   /^[0-9a-f]+\.sqlite$/.test(name),
 );
@@ -13,6 +17,8 @@ if (files.length !== 1)
     "Expected exactly one initialized local D1 database. Start the site once, then stop it.",
   );
 const database = join(root, files[0]);
+for (const suffix of ["", "-journal", "-wal", "-shm"])
+  await checkOutputPath(database + suffix);
 const db = new DatabaseSync(database, { readOnly: true });
 try {
   const tables = db
@@ -36,7 +42,7 @@ const result = spawnSync(
     "--database",
     database,
     "--uploads-dir",
-    ".private/seed-uploads",
+    uploads,
   ],
   { stdio: "inherit" },
 );

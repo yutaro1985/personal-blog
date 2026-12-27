@@ -9,16 +9,23 @@ import {
 import { join, relative, resolve, dirname } from "node:path";
 import { createHash } from "node:crypto";
 
+export async function checkOutputPath(path, source) {
+  const parent = dirname(path);
+  if (parent !== path) await checkOutputPath(parent, source);
+  const stat = await lstat(path).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat) return;
+  if (stat.isSymbolicLink()) throw new Error("Output path contains a symlink");
+  if (source && stat.dev === source.dev && stat.ino === source.ino)
+    throw new Error("Output must be outside source");
+}
+
 async function createOutput(source, dest) {
   const out = resolve(dest);
   const root = await lstat(source);
   if (!root.isDirectory()) throw new Error("Expected a source directory");
-  for (let dir = dirname(out); dir !== dirname(dir); dir = dirname(dir)) {
-    const parent = await lstat(dir);
-    if (parent.isSymbolicLink()) throw new Error("Snapshot refuses symlinks");
-    if (parent.dev === root.dev && parent.ino === root.ino)
-      throw new Error("Output must be outside source");
-  }
+  await checkOutputPath(out, root);
   await mkdir(out, { mode: 0o700 });
   return out;
 }
