@@ -1,0 +1,6 @@
+{
+  "wxr": "tests/fixtures/classic.xml",
+  "uploads": "tests/fixtures",
+  "origin": "https://fixture.invalid",
+  "slugs": { "41": "%e8%a8%98%e9%8c%b2" }
+}

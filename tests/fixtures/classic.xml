@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/">
+<channel>
+<title>移行試験</title><link>https://fixture.invalid</link><wp:wxr_version>1.2</wp:wxr_version>
+<item>
+<title>合成の実験記録</title><link>https://fixture.invalid/旧記録/</link>
+<wp:post_id>41</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>classic</wp:post_name><wp:status>publish</wp:status>
+<wp:post_date>2026-02-02 00:15:00</wp:post_date><wp:post_date_gmt>2026-02-01 15:15:00</wp:post_date_gmt>
+<wp:post_modified>2026-02-03 10:00:00</wp:post_modified><wp:post_modified_gmt>2026-02-03 01:00:00</wp:post_modified_gmt>
+<category domain="category" nicename="tech">技術</category><category domain="post_tag" nicename="example">検証</category>
+<excerpt:encoded>画像と表の記録</excerpt:encoded>
+<content:encoded><![CDATA[<h2>測定結果</h2>
+<p>日本語の記録。<a href="https://fixture.invalid/pages/wxr-guide">検証条件</a></p>
+<pre><code>if (a &lt; b) return;</code></pre>
+<table><thead><tr><th>項目</th></tr></thead><tbody><tr><td>青い図形</td></tr></tbody></table>
+<img src="https://fixture.invalid/uploads/probe.png" alt="青い長方形">]]></content:encoded>
+<wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>42</wp:meta_value></wp:postmeta>
+<wp:postmeta><wp:meta_key>_yoast_wpseo_title</wp:meta_key><wp:meta_value>検証用タイトル</wp:meta_value></wp:postmeta>
+<wp:postmeta><wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key><wp:meta_value>検証用の説明文</wp:meta_value></wp:postmeta>
+</item>
+<item><title>図形</title><link>https://fixture.invalid/figure/</link><wp:post_id>42</wp:post_id><wp:post_type>attachment</wp:post_type><wp:status>inherit</wp:status>
+<wp:attachment_url>https://fixture.invalid/uploads/probe.png</wp:attachment_url><excerpt:encoded>図の説明</excerpt:encoded>
+<wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value>青い長方形</wp:meta_value></wp:postmeta></item>
+<item><title>移行実験の手引き</title><link>https://fixture.invalid/pages/wxr-guide</link><wp:post_id>43</wp:post_id><wp:post_date_gmt>2026-01-02 00:00:00</wp:post_date_gmt><wp:post_modified_gmt>2026-01-03 00:00:00</wp:post_modified_gmt><wp:post_type>page</wp:post_type><wp:post_name>wxr-guide</wp:post_name><wp:status>publish</wp:status><content:encoded><![CDATA[<p>青い図形は横幅80ピクセルです。</p>]]></content:encoded></item>
+<item><title>未公開0</title><link>https://fixture.invalid/draft/</link><wp:post_id>44</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>classic-draft</wp:post_name><wp:status>draft</wp:status><wp:post_date_gmt>2035-01-01 00:00:00</wp:post_date_gmt><content:encoded><![CDATA[<p>DRAFT_ONLY_SECRET</p>]]></content:encoded></item>
+<item><title>未公開1</title><link>https://fixture.invalid/private/</link><wp:post_id>45</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>classic-private</wp:post_name><wp:status>private</wp:status><wp:post_date_gmt>2035-01-01 00:00:00</wp:post_date_gmt><content:encoded><![CDATA[<p>DRAFT_ONLY_SECRET</p>]]></content:encoded></item>
+<item><title>未公開2</title><link>https://fixture.invalid/future/</link><wp:post_id>46</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>classic-future</wp:post_name><wp:status>future</wp:status><wp:post_date_gmt>2035-01-01 00:00:00</wp:post_date_gmt><content:encoded><![CDATA[<p>DRAFT_ONLY_SECRET</p>]]></content:encoded></item>
+<item><title>未公開3</title><link>https://fixture.invalid/pending/</link><wp:post_id>47</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>classic-pending</wp:post_name><wp:status>pending</wp:status><wp:post_date_gmt>2035-01-01 00:00:00</wp:post_date_gmt><content:encoded><![CDATA[<p>DRAFT_ONLY_SECRET</p>]]></content:encoded></item>
+</channel></rss>
