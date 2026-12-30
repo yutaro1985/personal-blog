@@ -279,6 +279,9 @@ export async function body(html, { link, image, warn }) {
           /^(a|img|noscript|pre|iframe|caption|p|div|ul|ol)$/.test(
             el.tagName,
           ) ||
+          (/^h[1-6]$/.test(el.tagName) &&
+            (!/^(td|th)$/.test(el.parentNode.tagName) ||
+              children(el.parentNode).filter(significant).length > 1)) ||
           (/^(td|th)$/.test(el.tagName) &&
             el.attrs.some(
               (a) => /^(rowspan|colspan)$/.test(a.name) && a.value !== "1",

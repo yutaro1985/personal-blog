@@ -628,6 +628,31 @@ test("separate div blocks inside a table cell", async () => {
   );
   assert.ok(warnings.some((w) => w.reason === "linearized-table"));
 });
+for (const [cell, expected, ...extraWarnings] of [
+  ["<td><h2>1</h2><h2>23</h2></td>", ["1", "23"]],
+  [
+    '<th>前<h6 id="s">節</h6>後</th>',
+    ["前", "節", "後"],
+    "heading-id-not-preserved",
+  ],
+  ["<td>前<section><h1>節</h1></section>後</td>", ["前", "節", "後"]],
+]) {
+  test(`keep heading boundaries in ${cell}`, async () => {
+    const { entries, warnings } = await convert(
+      xml.replace("<h2>", `<table><tr>${cell}</tr></table><h2>`),
+      options,
+    );
+    const blocks = entries[0].data.content.slice(0, expected.length);
+    assert.deepEqual(
+      blocks.map((b) => (b.children ?? b.rows[0].cells[0].content)[0].text),
+      expected,
+    );
+    assert.deepEqual(
+      warnings.map((w) => w.reason),
+      ["linearized-table", ...extraWarnings],
+    );
+  });
+}
 test("warn once per lost heading ID in both plain and linearized tables", async () => {
   for (const extra of ["", '<a href="/pages/wxr-guide">続き</a>']) {
     const table = `<table><tr><td><h2 id="s">節</h2>${extra}</td></tr></table>`;
